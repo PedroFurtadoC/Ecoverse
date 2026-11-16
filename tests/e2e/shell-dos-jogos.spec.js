@@ -3,7 +3,7 @@ import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, sairDoJogo, 
 const SPRITES = '**/assets/sprites/**';
 const cena = (page) => page.locator('#mg-cena');
 const progresso = (page) => page.locator('#mg-cena [role="progressbar"]');
-const numeroDoTimer = async (page) => Number(await page.locator('#m1-timer').textContent());
+const numeroDoTimer = async (page) => parseInt(await page.locator('.mg-hud__item[data-hud="tempo"] dd').textContent(), 10);
 
 // Segura os pedidos de sprite até o teste soltar, para olhar o jogo no meio
 // do carregamento.
@@ -54,7 +54,7 @@ test.describe('carregamento: nenhum jogo começa pela metade', () => {
     await abrirCardDaMissao(page, 1);
     await iniciarMissao(page, { jogar: false });
 
-    await expect(page.locator('#m1-canvas')).toBeVisible();
+    await expect(page.locator('.m1-canvas')).toBeVisible();
     expect(await numeroDoTimer(page)).toBe(45);
     await page.waitForTimeout(2500);
     expect(await numeroDoTimer(page)).toBe(45);
@@ -90,7 +90,7 @@ test.describe('carregamento: nenhum jogo começa pela metade', () => {
     await expect(page.locator('#mg-jogar')).toBeVisible();
     await page.locator('#mg-jogar').click();
     await expect(cena(page)).toBeHidden();
-    await expect(page.locator('#m1-canvas')).toBeVisible();
+    await expect(page.locator('.m1-canvas')).toBeVisible();
   });
 
   test('código do jogo que não chega também cai no erro, e a nova tentativa funciona', async ({ page, erros }) => {
@@ -142,7 +142,7 @@ test.describe('carregamento: nenhum jogo começa pela metade', () => {
 
     await abrirCardDaMissao(page, 1);
     await iniciarMissao(page);
-    await expect(page.locator('#m1-canvas')).toBeVisible();
+    await expect(page.locator('.m1-canvas')).toBeVisible();
   });
 });
 
@@ -229,7 +229,7 @@ test.describe('partida: início, pausa e saída', () => {
       await page.keyboard.press('Tab');
       vistos.add(await page.evaluate(() => document.activeElement.id || document.activeElement.textContent.trim()));
     }
-    expect([...vistos].sort()).toEqual(['mg-continuar', 'mg-exit-btn', 'mg-pause-btn', 'mg-sair-da-partida']);
+    expect([...vistos].sort()).toEqual(['mg-continuar', 'mg-exit-btn', 'mg-fullscreen-btn', 'mg-pause-btn', 'mg-sair-da-partida']);
   });
 
   test('a triagem escondida vai até o fim e entrega a conquista secreta', async ({ page }) => {

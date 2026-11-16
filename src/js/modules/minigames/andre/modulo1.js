@@ -1,170 +1,79 @@
+// Missão 1: Plásticos no rio Amazonas.
+//
+// Um resíduo desce o rio em direção ao igarapé. O jogador escolhe o coletor
+// certo antes que ele chegue lá. Acerto vale pontos (mais com combo); erro e
+// resíduo que escapa custam uma vida.
+//
+// Contrato e exemplos: src/js/modules/minigames/README.md
+
 import {
   CanvasMinigame,
   PersistenceStore,
-  HUDController,
   ScoreSystem,
   ComboSystem,
   LivesSystem,
   ParticleSystem,
   GameTimer,
-  GameOverlay,
-  MissionSystem,
-  emojiSprite,
 } from '../gamekit.js';
+import { criarHud } from '../shell/hud.js';
 import { sprite, imagens } from '../shell/sprites.js';
 import '../../../../css/components/minigame-andre-1.css';
 
 /* ═══════════════════════════════════════════════════════════════════════
-   Constantes de gameplay
+   Regras da partida
    ═══════════════════════════════════════════════════════════════════════ */
-const THROW_FRAMES  = 52;   // frames do voo até a lixeira (~0.87 s a 60 fps)
-const RESULT_FRAMES = 58;   // frames de pausa pós-avaliação
-const WIN_SCORE     = 60;
-const TOTAL_SECONDS = 45;
+const TOTAL_SECONDS  = 45;
+const WIN_SCORE      = 60;
+const VIDAS          = 5;
+const PONTOS_ACERTO  = 10;
+const THROW_FRAMES   = 40;   // voo até o coletor (~0,67 s)
+const PAUSA_ACERTO   = 40;   // respiro depois de um acerto
+const PAUSA_ERRO     = 80;   // no erro a dica fica mais tempo na tela
+// O resíduo leva de 7 s (começo) a 4 s (fim da partida) para chegar ao igarapé.
+const DERIVA_LENTA   = 420;
+const DERIVA_RAPIDA  = 240;
 
-/* ── 11 tipos de resíduo ────────────────────────────────────────────────
-   correctBin deve corresponder a um id em BIN_DEFS (paper | plastic | metal | trash).
-   Itens sem sprite próprio reutilizam outro arquivo e usam emoji como fallback visual.
+/* ── Resíduos ───────────────────────────────────────────────────────────
+   coletor aponta para um id de COLETORES.
    ─────────────────────────────────────────────────────────────────────── */
-/** @type {Array<{id:string, src:string, label:string, correctBin:string, emoji:string}>} */
-const TRASH_DEFS = [
-  // ── Plástico ────────────────────────────────────────────────────────
-  {
-    id: 'plastic-pet',
-    src: 'waste-plastic-pet',
-    label: 'Garrafa PET',
-    correctBin: 'plastic',
-    emoji: '🍶',
-  },
-  {
-    id: 'microplastic',
-    src: 'waste-microplastic',
-    label: 'Microplástico',
-    correctBin: 'plastic',
-    emoji: '🔵',
-  },
-  {
-    id: 'plastic-bag',
-    src: 'waste-plastic-bag',
-    label: 'Sacola Plástica',
-    correctBin: 'plastic',
-    emoji: '🛍️',
-  },
-  {
-    id: 'styrofoam',
-    src: 'waste-styrofoam',
-    label: 'Isopor',
-    correctBin: 'plastic',
-    emoji: '🥤',
-  },
-
-  // ── Papel / Papelão ─────────────────────────────────────────────────
-  {
-    id: 'newspaper',
-    src: 'waste-paper-newspaper',
-    label: 'Jornal',
-    correctBin: 'paper',
-    emoji: '📰',
-  },
-  {
-    id: 'cardboard',
-    src: 'waste-cardboard',
-    label: 'Papelão',
-    correctBin: 'paper',
-    emoji: '📦',
-  },
-
-  // ── Metal / Vidro ───────────────────────────────────────────────────
-  {
-    id: 'glass-bottle',
-    src: 'waste-glass-jar',
-    label: 'Garrafa de Vidro',
-    correctBin: 'glass',
-    emoji: '🍾',
-  },
-  {
-    id: 'aluminum-can',
-    src: 'waste-metal-can',
-    label: 'Lata de Alumínio',
-    correctBin: 'metal',
-    emoji: '🥫',
-  },
-  {
-    id: 'oil-can',
-    src: 'waste-oil-can',
-    label: 'Lata de Óleo',
-    correctBin: 'metal',
-    emoji: '🛢️',
-  },
-
-  // ── Rejeito ────────────────────────────────────────────────────────
-  {
-    id: 'fishing-net',
-    src: 'waste-fishing-net',
-    label: 'Rede de Pesca',
-    correctBin: 'trash',
-    emoji: '🪝',
-  },
-  {
-    id: 'sponge',
-    src: 'waste-sponge',
-    label: 'Esponja',
-    correctBin: 'trash',
-    emoji: '🧽',
-  },
-  {
-    id: 'banana-peel',
-    src: 'waste-banana-peel',
-    label: 'Casca de Banana',
-    correctBin: 'organic',
-    emoji: '🍌',
-  },
-  {
-    id: 'apple-core',
-    src: 'waste-apple-core',
-    label: 'Caroço de Maçã',
-    correctBin: 'organic',
-    emoji: '🍎',
-  },
-  {
-    id: 'eggshell',
-    src: 'waste-eggshell',
-    label: 'Casca de Ovo',
-    correctBin: 'organic',
-    emoji: '🥚',
-  },
+const RESIDUOS = [
+  { id: 'plastic-pet',  src: 'waste-plastic-pet',     label: 'Garrafa PET',      coletor: 'plastic' },
+  { id: 'microplastic', src: 'waste-microplastic',    label: 'Microplástico',    coletor: 'plastic' },
+  { id: 'plastic-bag',  src: 'waste-plastic-bag',     label: 'Sacola Plástica',  coletor: 'plastic' },
+  { id: 'styrofoam',    src: 'waste-styrofoam',       label: 'Isopor',           coletor: 'plastic' },
+  { id: 'newspaper',    src: 'waste-paper-newspaper', label: 'Jornal',           coletor: 'paper' },
+  { id: 'cardboard',    src: 'waste-cardboard',       label: 'Papelão',          coletor: 'paper' },
+  { id: 'glass-jar',    src: 'waste-glass-jar',       label: 'Pote de Vidro',    coletor: 'glass' },
+  { id: 'metal-can',    src: 'waste-metal-can',       label: 'Lata de Alumínio', coletor: 'metal' },
+  { id: 'oil-can',      src: 'waste-oil-can',         label: 'Lata de Óleo',     coletor: 'metal' },
+  { id: 'fishing-net',  src: 'waste-fishing-net',     label: 'Rede de Pesca',    coletor: 'trash' },
+  { id: 'sponge',       src: 'waste-sponge',          label: 'Esponja',          coletor: 'trash' },
+  { id: 'banana-peel',  src: 'waste-banana-peel',     label: 'Casca de Banana',  coletor: 'organic' },
+  { id: 'apple-core',   src: 'waste-apple-core',      label: 'Caroço de Maçã',   coletor: 'organic' },
+  { id: 'eggshell',     src: 'waste-eggshell',        label: 'Casca de Ovo',     coletor: 'organic' },
 ];
 
-/* ── 4 Lixeiras ─────────────────────────────────────────────────────────
-   bin-metal.png é compartilhado com modulo2, já existe nos assets.
+/* ── Coletores, nas cores da Resolução CONAMA 275/2001 ──────────────────
+   A cor de verdade está no sprite; `cor` é o nome dela, para quem não vê a
+   tela, e `brilho` é o realce de quando o coletor está em foco.
    ─────────────────────────────────────────────────────────────────────── */
-/** @type {Array<{id:string, src:string, label:string, emoji:string, color:string, hoverColor:string}>} */
-const BIN_DEFS = [
-  { id: 'paper',   src: 'bin-paper',   label: 'Papel',       emoji: '📰', color: '#1565c0', hoverColor: '#42a5f5' },
-  { id: 'plastic', src: 'bin-plastic', label: 'Plástico',    emoji: '♻️', color: '#c62828', hoverColor: '#ef9a9a' },
-  { id: 'metal',   src: 'bin-metal',   label: 'Metal',       emoji: '🔩', color: '#424242', hoverColor: '#90a4ae' },
-  { id: 'glass',   src: 'bin-glass',   label: 'Vidro',       emoji: '🍷', color: '#4dad65', hoverColor: '#78909c' },
-  { id: 'trash',   src: 'bin-trash',   label: 'Rejeito',     emoji: '🗑️', color: '#191c1d', hoverColor: '#78909c' },
-  { id: 'organic', src: 'bin-organic', label: 'Orgânico',    emoji: '🍒', color: '#ad6200', hoverColor: '#78909c' },
+const COLETORES = [
+  { id: 'paper',   src: 'bin-paper',   label: 'Papel',    nome: 'papel',    cor: 'azul',     brilho: '#64b5f6' },
+  { id: 'plastic', src: 'bin-plastic', label: 'Plástico', nome: 'plástico', cor: 'vermelho', brilho: '#ef9a9a' },
+  { id: 'metal',   src: 'bin-metal',   label: 'Metal',    nome: 'metal',    cor: 'amarelo',  brilho: '#fff176' },
+  { id: 'glass',   src: 'bin-glass',   label: 'Vidro',    nome: 'vidro',    cor: 'verde',    brilho: '#a5d6a7' },
+  { id: 'trash',   src: 'bin-trash',   label: 'Rejeito',  nome: 'rejeito',  cor: 'cinza',    brilho: '#cfd8dc' },
+  { id: 'organic', src: 'bin-organic', label: 'Orgânico', nome: 'orgânico', cor: 'marrom',   brilho: '#d7ccc8' },
 ];
 
 /* O jogo só começa com todos os sprites já decodificados. */
 export const MANIFESTO = {
-  essenciais: imagens([...TRASH_DEFS, ...BIN_DEFS].map((d) => d.src)),
+  essenciais: imagens([...RESIDUOS, ...COLETORES].map((d) => d.src)),
   opcionais: [{ tipo: 'fonte', familia: 'Outfit', peso: 700 }],
 };
 
-/* ── Missões ─────────────────────────────────────────────────────────── */
-const MISSION_DEFS = [
-  { id: 'catch5',  text: 'Acerte 5 seguidos',  type: 'consecutive_catch', target: 5,  reward: { pts: 20 } },
-  { id: 'catch12', text: 'Descarte 12 itens',  type: 'total_catch',       target: 12, reward: { pts: 30 } },
-  { id: 'combo3',  text: 'Alcance combo ×3',   type: 'reach_combo',       target: 3,  reward: { pts: 25 } },
-  { id: 'catch20', text: 'Descarte 20 itens',  type: 'total_catch',       target: 20, reward: { pts: 40 } },
-];
+const FONTE = '"Outfit", system-ui, sans-serif';
 
-/* ═══════════════════════════════════════════════════════════════════════
-   Utilitário: Bézier quadrática
-   ═══════════════════════════════════════════════════════════════════════ */
 function bezier2(t, p0, p1, p2) {
   const mt = 1 - t;
   return {
@@ -173,194 +82,156 @@ function bezier2(t, p0, p1, p2) {
   };
 }
 
-/* ═══════════════════════════════════════════════════════════════════════
-   Classe principal
-   ═══════════════════════════════════════════════════════════════════════ */
 export class Modulo1 extends CanvasMinigame {
-  /**
-   * @param {HTMLElement} containerElement
-   * @param {Function} onGameEnd  callback({ success: boolean, finalScore: number })
-   * @param {Object} [options]
-   */
   constructor(containerElement, onGameEnd, options = {}) {
     super(containerElement, onGameEnd, options);
 
-    /** @type {'idle'|'throwing'|'result'} */
-    this.state            = 'idle';
-    /** @type {{ def: Object, x: number, y: number, wobble: number }|null} */
-    this.currentTrash     = null;
-    this.throwProgress    = 0;
-    this.resultFrames     = 0;
-    this.lastCorrect      = false;
-    this.throwTarget      = null;
-    /** ID da lixeira correta do último arremesso, usado na dica de erro */
-    this.lastCorrectBinId = null;
+    /** 'derivando': resíduo no rio, à espera da escolha. 'voando': a caminho
+     *  do coletor. 'resultado': pausa curta com o acerto ou a dica. */
+    this.estado       = 'derivando';
+    /** @type {{ def: Object, deriva: number, balanco: number, x: number, y: number }|null} */
+    this.residuo      = null;
+    this.vez          = 0;
+    this.voo          = null;
+    this.progressoVoo = 0;
+    this.pausa        = 0;
+    this.acertou      = false;
+    /** Coletor certo do último erro, para a dica na tela. */
+    this.dica         = null;
+    this.emFoco       = -1;
+    this.faseDoRio    = 0;
+    this.tempoAcabou  = false;
 
-    this.hoveredBin  = -1;
-    this.mouseX      = 0;
-    this.mouseY      = 0;
-    this.riverPhase  = 0;
-    this.bgCache     = null;
-    this.bgCacheW    = 0;
+    this.acertos  = 0;
+    this.escapes  = 0;
+    /** Erros da partida, para o resumo: resíduo e coletor certo. */
+    this.erros    = [];
 
-    this.totalThrown = 0;
-    this.wrongCount  = 0;
-
-    this._store = new PersistenceStore('m1');
-    /** @type {Record<string, HTMLImageElement>} */
-    this._imgs  = {};
+    this.geo      = null;
+    this.fundo    = null;
+    this._store   = new PersistenceStore('m1');
   }
 
-  /* ── Assets ─────────────────────────────────────────────────────── */
-
-  _loadImage(src) {
-    if (!this._imgs[src]) {
-      // O shell entrega a imagem já decodificada. Fora dele (um teste solto,
-      // por exemplo) a imagem é pedida aqui e o emoji cobre até ela chegar.
-      this._imgs[src] = this.recursos?.imagem(sprite(src))
-        ?? Object.assign(new Image(), { src: sprite(src) });
-    }
-    return this._imgs[src];
+  _imagem(src) {
+    return this.recursos?.imagem(sprite(src)) ?? null;
   }
 
-  _preloadAssets() {
-    // Deduplica srcs, vários itens podem reutilizar o mesmo arquivo
-    const srcs = new Set([...TRASH_DEFS.map(t => t.src), ...BIN_DEFS.map(b => b.src)]);
-    for (const s of srcs) this._loadImage(s);
-  }
+  /* ── Encaixe na tela ────────────────────────────────────────────── */
 
-  /**
-   * Desenha sprite carregado ou fallback emoji via OffscreenCanvas.
-   */
-  _drawSprite(ctx, src, emoji, cx, cy, w, h) {
-    const img = this._imgs[src];
-    if (img && img.complete && img.naturalWidth > 0) {
-      ctx.drawImage(img, Math.round(cx - w / 2), Math.round(cy - h / 2), w, h);
-    } else {
-      const size = Math.min(w, h) * 0.72;
-      ctx.drawImage(emojiSprite(emoji, size), Math.round(cx - size), Math.round(cy - size));
-    }
-  }
+  // Deitado, os seis coletores ficam numa fileira. De pé, em duas de três,
+  // para cada um continuar grande o bastante para o dedo.
+  _calcularGeometria() {
+    const { W, H } = this;
+    const deitado  = W >= H * 1.1;
+    const colunas  = deitado ? COLETORES.length : 3;
+    const linhas   = COLETORES.length / colunas;
+    const margem   = Math.max(8, W * 0.02);
+    const passo    = (W - margem * 2) / colunas;
+    const rotulo   = Math.round(Math.max(12, Math.min(17, passo * 0.15)));
+    const lado     = Math.min(passo * 0.74, H * (deitado ? 0.24 : 0.14));
+    const altura   = lado + rotulo + 12;
+    const topo     = Math.max(6, H * 0.02);
+    const rioTopo  = topo + altura * linhas + 4;
 
-  /* ── Posicionamento ─────────────────────────────────────────────── */
-
-  /**
-   * 4 lixeiras distribuídas no topo em 12 % · 37 % · 62 % · 87 %.
-   * @returns {Array<{def:Object, x:number, y:number, w:number, h:number}>}
-   */
-  _getBinPositions() {
-    const W    = this.canvas.width;
-    const H    = this.canvas.height;
-    const n    = BIN_DEFS.length;                  // funciona para 4, 5, 6...
-    const BW   = Math.round(W / (n + 1) * 0.72);  // largura proporcional
-    const BH   = Math.round(BW * 1.30);
-    const topY = Math.round(H * 0.06);
-    const step = W / (n + 1);                       // espaçamento uniforme
-
-    return BIN_DEFS.map((def, i) => ({
+    const coletores = COLETORES.map((def, i) => ({
       def,
-      x:  Math.round(step * (i + 1)),
-      y:  topY,
-      w:  BW,
-      h:  BH,
+      x: margem + passo * ((i % colunas) + 0.5),
+      y: topo + altura * Math.floor(i / colunas) + lado / 2,
+      lado,
+      // Área de toque: a célula inteira, sem sobreposição com as vizinhas.
+      celula: {
+        x: margem + passo * (i % colunas),
+        y: topo + altura * Math.floor(i / colunas),
+        w: passo,
+        h: altura,
+      },
     }));
-}
 
-  /** Posição do item flutuando no rio (centro-inferior). */
-  _getItemSpawnPos() {
-    return {
-      x: Math.round(this.canvas.width  / 2),
-      y: Math.round(this.canvas.height * 0.78),
+    this.geo = {
+      coletores,
+      rotulo,
+      rioTopo,
+      linhaDoRio: rioTopo + (H - rioTopo) * 0.5,
+      tamanho: Math.max(48, Math.min(W * 0.13, (H - rioTopo) * 0.36, 112)),
+      inicioX: W * 0.14,
+      fimX: W * 0.88,
+      texto: Math.round(Math.max(13, Math.min(20, W * 0.026))),
     };
+  }
+
+  aoRedimensionar() {
+    this._calcularGeometria();
+    this.fundo = null;
+    this._posicionarBotoes();
+    if (this.residuo && this.estado === 'derivando') this._posicionarResiduo();
   }
 
   /* ── Montagem ───────────────────────────────────────────────────── */
   // Deixa a tela, os controles e o primeiro resíduo prontos, sem contar tempo.
-  // O shell chama antes de liberar o botão "Jogar".
   montar() {
-    const best = this._store.getInt('best_score', 0);
-
     this.container.innerHTML = `
-    <div class="m1-wrap">
-      <div class="m1-hud">
-        <div class="m1-hud-item">Pontos: <strong id="m1-score">0</strong></div>
-        <div class="m1-hud-item">Combo: <span class="m1-combo" id="m1-combo">—</span></div>
-        <div class="m1-hud-item" id="m1-hearts">❤️❤️❤️❤️❤️</div>
-        <div class="m1-hud-item">Tempo: <strong id="m1-timer">${TOTAL_SECONDS}</strong>s</div>
-        <div class="m1-hud-item" id="m1-best-wrap" style="${best > 0 ? '' : 'display:none'}">
-          🏆 <strong id="m1-best">${best}</strong>
+      <div class="mg-jogo m1-jogo">
+        <div class="mg-jogo__area m1-area">
+          <canvas class="m1-canvas" aria-hidden="true"></canvas>
+          <div class="m1-coletores" role="group" aria-label="Coletores"></div>
         </div>
-      </div>
-      <div class="m1-mission-bar">
-        <span>🎯 <span id="m1-mission-text">—</span></span>
-        <div class="m1-mission-track">
-          <div class="m1-mission-fill" id="m1-mission-fill" style="width:0%"></div>
-        </div>
-        <span id="m1-mission-prog">—</span>
-      </div>
-      <canvas id="m1-canvas"></canvas>
-      <p class="m1-tip">
-        Clique no <strong>coletor certo</strong> para arremessar!
-        🌊 Salve o Rio Amazonas: proteja botos e pirarucus!
-      </p>
-    </div>
-    `;
+      </div>`;
+    this.raiz = this.container.querySelector('.m1-jogo');
 
-    this._setupCanvas(this.container.querySelector('#m1-canvas'), 0.52);
-    this._preloadAssets();
-
-    this.hud = new HUDController(this.container, {
-      score:       '#m1-score',
-      combo:       '#m1-combo',
-      hearts:      '#m1-hearts',
-      timer:       '#m1-timer',
-      best:        '#m1-best',
-      bestWrap:    '#m1-best-wrap',
-      missionText: '#m1-mission-text',
-      missionFill: '#m1-mission-fill',
-      missionProg: '#m1-mission-prog',
+    const area = this.container.querySelector('.m1-area');
+    this.hud = criarHud(this.raiz, {
+      objetivo: `Faça ${WIN_SCORE} pontos antes de o tempo acabar`,
+      itens: [
+        { id: 'tempo', rotulo: 'Tempo', valor: `${TOTAL_SECONDS} s` },
+        { id: 'pontos', rotulo: 'Pontos', valor: '0' },
+        { id: 'combo', rotulo: 'Combo', valor: '×1' },
+      ],
+      vidas: VIDAS,
     });
+    this.raiz.insertBefore(this.hud.el, area);
 
-    this.lives    = new LivesSystem(5, this.hud, 'hearts');
-    this.combo    = new ComboSystem(
+    // Cada coletor é um botão de verdade por cima do desenho: recebe toque,
+    // clique, Tab e leitor de tela sem depender de acertar um ponto do canvas.
+    this.botoes = COLETORES.map((def, i) => {
+      const botao = document.createElement('button');
+      botao.type = 'button';
+      botao.className = 'm1-coletor';
+      botao.dataset.coletor = def.id;
+      botao.setAttribute('aria-label', `Coletor de ${def.nome}, ${def.cor}. Tecla ${i + 1}`);
+      botao.addEventListener('click', () => this._arremessar(i));
+      botao.addEventListener('pointerenter', () => { this.emFoco = i; });
+      botao.addEventListener('pointerleave', () => { if (this.emFoco === i) this.emFoco = -1; });
+      botao.addEventListener('focus', () => { this.emFoco = i; });
+      botao.addEventListener('blur', () => { if (this.emFoco === i) this.emFoco = -1; });
+      return botao;
+    });
+    this.container.querySelector('.m1-coletores').append(...this.botoes);
+
+    this.lives = new LivesSystem(VIDAS);
+    // Sem queda por demora (0): quem pressiona é o rio levando o resíduo.
+    this.combo = new ComboSystem(
       [{ min: 6, multiplier: 3 }, { min: 3, multiplier: 2 }, { min: 0, multiplier: 1 }],
-      200,
+      0,
     );
-    this.score    = new ScoreSystem(this._store, 'best_score', this.combo);
-    this.parts    = new ParticleSystem();
-    this.timer    = this._own(new GameTimer(TOTAL_SECONDS, this.hud, 'timer'));
-    this.missions = new MissionSystem(MISSION_DEFS);
+    this.score = new ScoreSystem(this._store, 'best_score', this.combo);
+    this.parts = new ParticleSystem();
+    this.timer = this._own(new GameTimer(TOTAL_SECONDS));
+    this._ligarEventos();
 
-    this._wireEvents();
+    this._encaixarCanvas(this.container.querySelector('.m1-canvas'));
 
-    this.canvas.addEventListener('mousemove', e => {
-      const { x, y } = this._canvasCoords(e);
-      this.mouseX = x; this.mouseY = y;
-      this._updateHoveredBin();
-    });
-    this.canvas.addEventListener('click', e => {
-      const { x, y } = this._canvasCoords(e);
-      this.mouseX = x; this.mouseY = y;
-      this._handleClick();
-    });
-    this.canvas.addEventListener('touchmove', e => {
+    // Teclas 1 a 6 escolhem o coletor de qualquer lugar da tela.
+    this._listen(window, 'keydown', (e) => {
+      if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+      const indice = Number(e.key) - 1;
+      if (!Number.isInteger(indice) || indice < 0 || indice >= COLETORES.length) return;
       e.preventDefault();
-      const { x, y } = this._canvasCoords(e.touches[0]);
-      this.mouseX = x; this.mouseY = y;
-      this._updateHoveredBin();
-    }, { passive: false });
-    this.canvas.addEventListener('touchend', e => {
-      e.preventDefault();
-      const { x, y } = this._canvasCoords(e.changedTouches[0]);
-      this.mouseX = x; this.mouseY = y;
-      this._handleClick();
-    }, { passive: false });
+      this._arremessar(indice);
+    });
 
-    this.hud.setVisible('bestWrap', this.score.bestScore > 0);
-    this.hud.setText('best', this.score.bestScore);
-    this._spawnNextItem();
-    this.draw();
+    this._proximoResiduo();
     this._montado = true;
+    this.draw();
   }
 
   /* ── Start ──────────────────────────────────────────────────────── */
@@ -368,439 +239,386 @@ export class Modulo1 extends CanvasMinigame {
     if (!this._montado) this.montar();
     this.gameActive = true;
     this.timer.start();
-    this.missions.start();
+    this.hud.anunciar(`Resíduo: ${this.residuo.def.label}`);
     this.gameLoop();
   }
 
-  /* ── Eventos ────────────────────────────────────────────────────── */
-  _wireEvents() {
-    this.score.on('changed', val => this.hud.setText('score', val));
-    this.combo.on('increment', () => {
-      this._syncComboHUD();
-      this.missions.notifyCombo(this.combo.combo);
+  _ligarEventos() {
+    this.score.on('changed', (pontos) => {
+      this.hud.definir('pontos', pontos);
+      this.hud.progresso(pontos / WIN_SCORE);
     });
-    this.combo.on('broken', () => this._syncComboHUD());
-    this.timer.on('expired', () => this.endGame(false));
-    this.missions.on('new', (m) => {
-      this.hud.setText('missionText', m.text);
-      this.hud.setStyle('missionFill', 'width', '0%');
-      this.hud.setText('missionProg', `0/${m.target}`);
+    this.lives.on('changed', (vidas) => this.hud.vidas(vidas));
+    this.timer.on('tick', (resto) => {
+      this.hud.definir('tempo', `${resto} s`);
+      this.hud.alerta('tempo', resto <= 10);
     });
-    this.missions.on('progress', (_m, cur, target) => {
-      this.hud.setStyle('missionFill', 'width',
-        `${Math.min(100, Math.round((cur / target) * 100))}%`);
-      this.hud.setText('missionProg', `${cur}/${target}`);
-    });
-    this.missions.on('completed', (m) => {
-      if (m.reward?.pts) {
-        this.score.add(m.reward.pts);
-        this.parts.spawnFloat(this.canvas.width / 2, 60,
-          `🎯 Missão! +${m.reward.pts} pts`, '#ffd600', 15);
-      }
+    this.timer.on('expired', () => {
+      this.tempoAcabou = true;
+      // Arremesso no ar ainda vale: a partida fecha quando ele for avaliado.
+      if (this.estado === 'derivando') this._encerrar();
     });
   }
 
-  _syncComboHUD() {
-    if (this.combo.isActive()) {
-      const mult  = this.combo.getMultiplier();
-      const color = mult >= 3 ? '#ff6b35' : mult >= 2 ? '#ffd600' : '#7df0c8';
-      this.hud.setText('combo', `×${this.combo.combo} (×${mult})`);
-      this.hud.setStyle('combo', 'color', color);
-      this.hud.flashClass('combo', 'bump', 150);
-    } else {
-      this.hud.setText('combo', '—');
-      this.hud.setStyle('combo', 'color', '#ffd600');
-    }
+  _posicionarBotoes() {
+    if (!this.botoes || !this.geo) return;
+    this.geo.coletores.forEach(({ celula }, i) => {
+      const estilo = this.botoes[i].style;
+      estilo.left   = `${(celula.x / this.W) * 100}%`;
+      estilo.top    = `${(celula.y / this.H) * 100}%`;
+      estilo.width  = `${(celula.w / this.W) * 100}%`;
+      estilo.height = `${(celula.h / this.H) * 100}%`;
+    });
+    // O grupo de botões acompanha o canvas, que pode não ocupar a área toda.
+    const grupo = this.botoes[0].parentElement;
+    grupo.style.width = `${this.W}px`;
+    grupo.style.height = `${this.H}px`;
   }
 
-  /* ── Spawn e interação ──────────────────────────────────────────── */
-  _spawnNextItem() {
-    const def          = TRASH_DEFS[Math.floor(Math.random() * TRASH_DEFS.length)];
-    const pos          = this._getItemSpawnPos();
-    this.currentTrash  = { def, x: pos.x, y: pos.y, wobble: 0 };
-    this.state         = 'idle';
-    this.throwProgress = 0;
-    this.throwTarget   = null;
+  /* ── Resíduo da vez ─────────────────────────────────────────────── */
+  _proximoResiduo() {
+    const def = RESIDUOS[Math.floor(Math.random() * RESIDUOS.length)];
+    this.residuo = { def, deriva: 0, balanco: 0, x: 0, y: 0 };
+    this._posicionarResiduo();
+    this.estado = 'derivando';
+    this.voo    = null;
+    this.dica   = null;
+    this.vez++;
+
+    // Estado legível de fora do canvas: leitor de tela e testes sabem qual é
+    // o resíduo da vez sem enxergar o desenho.
+    this.raiz.dataset.estado  = 'derivando';
+    this.raiz.dataset.vez     = String(this.vez);
+    this.raiz.dataset.residuo = def.id;
+    if (this.gameActive) this.hud.anunciar(`Resíduo: ${def.label}`);
   }
 
-  _updateHoveredBin() {
-    if (this.state !== 'idle') { this.hoveredBin = -1; return; }
-    const bins = this._getBinPositions();
-    this.hoveredBin = -1;
-    for (let i = 0; i < bins.length; i++) {
-      const b = bins[i];
-      if (Math.abs(this.mouseX - b.x) < b.w / 2 + 16 &&
-        Math.abs(this.mouseY - (b.y + b.h / 2)) < b.h / 2 + 16) {
-        this.hoveredBin = i;
-        break;
-      }
-    }
+  _posicionarResiduo() {
+    const { inicioX, fimX, linhaDoRio } = this.geo;
+    this.residuo.x = inicioX + (fimX - inicioX) * this.residuo.deriva;
+    this.residuo.y = linhaDoRio;
   }
 
-  _handleClick() {
-    if (!this.gameActive || this.state !== 'idle' || this.hoveredBin < 0) return;
-    const bins    = this._getBinPositions();
-    const bin     = bins[this.hoveredBin];
-    const itemPos = this._getItemSpawnPos();
-    const endY    = bin.y + bin.h / 2;
-    const ctrlX   = (itemPos.x + bin.x) / 2;
-    const ctrlY   = Math.min(itemPos.y, endY) - this.canvas.height * 0.30;
-
-    this.throwTarget = {
-      binIdx: this.hoveredBin,
-      binDef: bin.def,
-      startX: itemPos.x,
-      startY: itemPos.y,
-      endX:   bin.x,
-      endY,   ctrlX, ctrlY,
+  _arremessar(indice) {
+    if (!this.gameActive || this.pausado || this.estado !== 'derivando') return;
+    const alvo = this.geo.coletores[indice];
+    const { x, y } = this.residuo;
+    this.voo = {
+      alvo,
+      inicio: { x, y },
+      controle: { x: (x + alvo.x) / 2, y: Math.min(y, alvo.y) - this.H * 0.18 },
+      fim: { x: alvo.x, y: alvo.y },
     };
-    this.state         = 'throwing';
-    this.throwProgress = 0;
-    this.totalThrown++;
+    this.estado = 'voando';
+    this.progressoVoo = 0;
+    this.raiz.dataset.estado = 'voando';
   }
 
   /* ── Update ─────────────────────────────────────────────────────── */
   update() {
-    this.riverPhase += 0.016;
+    this.faseDoRio += 0.016;
     this.parts.update();
-    this.combo.tick();
-    this.missions.tick();
 
-    if (this.currentTrash) this.currentTrash.wobble += 0.055;
-
-    if (this.state === 'throwing') {
-      this.throwProgress += 1 / THROW_FRAMES;
-      if (this.throwProgress >= 1) {
-        this.throwProgress = 1;
-        this._evaluateThrow();
+    if (this.estado === 'derivando') {
+      const dificuldade = this.timer.getDifficulty();
+      const quadros = DERIVA_LENTA + (DERIVA_RAPIDA - DERIVA_LENTA) * dificuldade;
+      this.residuo.deriva += 1 / quadros;
+      this.residuo.balanco += 0.055;
+      this._posicionarResiduo();
+      if (this.residuo.deriva >= 1) this._escapou();
+    } else if (this.estado === 'voando') {
+      this.progressoVoo += 1 / THROW_FRAMES;
+      if (this.progressoVoo >= 1) {
+        this._avaliar();
       } else {
-        const t  = this.throwTarget;
-        const pt = bezier2(this.throwProgress,
-          { x: t.startX, y: t.startY },
-          { x: t.ctrlX,  y: t.ctrlY  },
-          { x: t.endX,   y: t.endY   },
-        );
-        if (this.currentTrash) { this.currentTrash.x = pt.x; this.currentTrash.y = pt.y; }
+        const ponto = bezier2(this.progressoVoo, this.voo.inicio, this.voo.controle, this.voo.fim);
+        this.residuo.x = ponto.x;
+        this.residuo.y = ponto.y;
       }
-    } else if (this.state === 'result') {
-      this.resultFrames--;
-      if (this.resultFrames <= 0) {
-        if (this.lives.isDepleted()) this.endGame(true);
-        else this._spawnNextItem();
+    } else if (this.estado === 'resultado') {
+      this.pausa--;
+      if (this.pausa <= 0) {
+        if (this.tempoAcabou || this.lives.isDepleted()) this._encerrar();
+        else this._proximoResiduo();
       }
     }
   }
 
-  /* ── Avaliação do arremesso ─────────────────────────────────────── */
-  _evaluateThrow() {
-    const correct = this.currentTrash.def.correctBin === this.throwTarget.binDef.id;
-    const bx      = this.throwTarget.endX;
-    const by      = this.throwTarget.endY;
+  _avaliar() {
+    const { def } = this.residuo;
+    const coletor = this.voo.alvo.def;
+    const { x, y } = this.voo.fim;
 
-    // Salva o id CORRETO ANTES de nullar currentTrash (necessário para a dica)
-    this.lastCorrectBinId = this.currentTrash.def.correctBin;
-
-    if (correct) {
+    if (def.coletor === coletor.id) {
       this.combo.increment();
-      const pts = this.score.add(10, true);
-      this.parts.spawnRadial(bx, by, '#7df0c8', 10, 2, 5, 3, 7);
-      this.parts.spawnFloat(bx, by, `+${pts} ✓`, '#7df0c8', 18);
-      this.missions.notifyCatch(true);
-      this.lastCorrect = true;
+      const pontos = this.score.add(PONTOS_ACERTO, true);
+      this.acertos++;
+      this.acertou = true;
+      if (!this.movimentoReduzido) this.parts.spawnRadial(x, y, '#7df0c8', 10, 2, 5, 3, 7);
+      this.parts.spawnFloat(x, y, `+${pontos}`, '#7df0c8', 20);
+      this.hud.definir('combo', `×${this.combo.getMultiplier()}`);
+      this.hud.anunciar(`Certo: ${def.label} vai no coletor de ${coletor.nome}. Mais ${pontos} pontos.`);
+      this._entrarEmResultado(PAUSA_ACERTO);
     } else {
-      const prevCombo   = this.combo.combo;
-      this.combo.breakCombo();
-      this.wrongCount++;
-      const dead        = this.lives.lose();
-      this.missions.notifyCatch(false);
-      this.missions.notifyLifeLost();
-      this.parts.spawnRadial(bx, by, '#ff5252', 8, 2, 4, 3, 6);
-      const correctLabel = BIN_DEFS.find(b => b.id === this.lastCorrectBinId)?.label ?? '?';
-      this.parts.spawnFloat(bx, by,
-        prevCombo > 1 ? '✗ combo perdido!' : `✗ vai em "${correctLabel}"!`,
-        '#ff5252', 15,
-      );
-      this.lastCorrect = false;
-      if (dead) {
-        this.state = 'result'; this.resultFrames = 20;
-        this.currentTrash = null; return;
-      }
+      const certo = COLETORES.find((c) => c.id === def.coletor);
+      this.erros.push({ residuo: def.label, coletor: certo.nome });
+      this.dica = this.geo.coletores.find((c) => c.def.id === def.coletor);
+      if (!this.movimentoReduzido) this.parts.spawnRadial(x, y, '#ff5252', 8, 2, 4, 3, 6);
+      this.hud.anunciar(`Errado. ${def.label} vai no coletor de ${certo.nome}, o ${certo.cor}.`);
+      this._perderVida();
     }
-
-    this.state        = 'result';
-    this.resultFrames = RESULT_FRAMES;
-    this.currentTrash = null;
   }
 
-  /* ── Draw: fundo amazônico cacheado ─────────────────────────────── */
-  _drawBackground(ctx) {
-    const W = this.canvas.width;
-    const H = this.canvas.height;
+  _escapou() {
+    this.escapes++;
+    this.dica = null;
+    this.voo  = null;
+    this.parts.spawnFloat(this.geo.fimX, this.geo.linhaDoRio - this.geo.tamanho * 0.6,
+      'Escapou para o igarapé!', '#ffb74d', this.geo.texto);
+    this.hud.anunciar(`${this.residuo.def.label} escapou para o igarapé.`);
+    this._perderVida();
+  }
 
-    if (!this.bgCache || this.bgCacheW !== W) {
-      const oc = new OffscreenCanvas(W, H);
-      const c  = oc.getContext('2d');
+  _perderVida() {
+    this.combo.breakCombo();
+    this.hud.definir('combo', '×1');
+    this.acertou = false;
+    this.lives.lose();
+    // Sem vidas, o relógio para na hora: a derrota não pode virar vitória
+    // porque o tempo acabou durante a pausa do resultado.
+    if (this.lives.isDepleted()) this.timer.stop();
+    this._entrarEmResultado(PAUSA_ERRO);
+  }
 
-      // Céu
-      const sky = c.createLinearGradient(0, 0, 0, H * 0.22);
-      sky.addColorStop(0, '#0d2b45'); sky.addColorStop(1, '#1565c0');
-      c.fillStyle = sky; c.fillRect(0, 0, W, H * 0.22);
+  _entrarEmResultado(quadros) {
+    this.estado  = 'resultado';
+    this.pausa   = quadros;
+    this.residuo = null;
+    this.raiz.dataset.estado = 'resultado';
+  }
 
-      // Floresta nas margens
-      c.fillStyle = '#1b5e20'; c.fillRect(0, H * 0.18, W, H * 0.10);
-      c.fillStyle = '#2e7d32'; c.fillRect(0, H * 0.14, W, H * 0.06);
+  /* ── Desenho ────────────────────────────────────────────────────── */
 
-      // Árvores (triângulos)
+  // Céu, mata e rio não mudam: são desenhados uma vez e guardados.
+  _desenharFundo(ctx) {
+    const { W, H } = this;
+    const { rioTopo, linhaDoRio, fimX, texto } = this.geo;
+
+    if (!this.fundo) {
+      const tela = document.createElement('canvas');
+      tela.width  = Math.round(W * this._dpr);
+      tela.height = Math.round(H * this._dpr);
+      const c = tela.getContext('2d');
+      c.scale(this._dpr, this._dpr);
+
+      const ceu = c.createLinearGradient(0, 0, 0, rioTopo);
+      ceu.addColorStop(0, '#0d2b45');
+      ceu.addColorStop(1, '#14532d');
+      c.fillStyle = ceu;
+      c.fillRect(0, 0, W, rioTopo);
+
+      // Copas da mata na margem
       c.fillStyle = '#1b5e20';
-      for (const [px, s] of [
-        [W*0.03,0.85],[W*0.10,1.10],[W*0.18,0.95],[W*0.26,0.80],
-        [W*0.74,1.00],[W*0.82,0.90],[W*0.90,1.15],[W*0.97,0.88],
-      ]) {
-        c.beginPath(); c.moveTo(px,H*0.19); c.lineTo(px-13*s,H*0.25); c.lineTo(px+13*s,H*0.25); c.closePath(); c.fill();
-        c.beginPath(); c.moveTo(px,H*0.13); c.lineTo(px-10*s,H*0.20); c.lineTo(px+10*s,H*0.20); c.closePath(); c.fill();
+      const copa = Math.max(14, W * 0.03);
+      for (let x = -copa; x < W + copa; x += copa * 1.5) {
+        c.beginPath();
+        c.arc(x, rioTopo, copa, Math.PI, 0);
+        c.fill();
       }
 
-      // Rio
-      const river = c.createLinearGradient(0, H*0.26, 0, H);
-      river.addColorStop(0, '#0d47a1'); river.addColorStop(1, '#01579b');
-      c.fillStyle = river; c.fillRect(0, H*0.26, W, H*0.74);
+      const rio = c.createLinearGradient(0, rioTopo, 0, H);
+      rio.addColorStop(0, '#0d47a1');
+      rio.addColorStop(1, '#01579b');
+      c.fillStyle = rio;
+      c.fillRect(0, rioTopo, W, H - rioTopo);
 
-      this.bgCache = oc; this.bgCacheW = W;
+      // Boca do igarapé, à direita: é para lá que a correnteza leva o resíduo.
+      const boca = c.createLinearGradient(fimX, 0, W, 0);
+      boca.addColorStop(0, 'rgba(0, 20, 40, 0)');
+      boca.addColorStop(1, 'rgba(0, 20, 40, 0.65)');
+      c.fillStyle = boca;
+      c.fillRect(fimX, rioTopo, W - fimX, H - rioTopo);
+      c.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      c.font = `600 ${Math.max(12, texto - 3)}px ${FONTE}`;
+      c.textAlign = 'right';
+      c.textBaseline = 'bottom';
+      c.fillText('igarapé →', W - 8, linhaDoRio - this.geo.tamanho * 0.75);
+
+      this.fundo = tela;
     }
-    ctx.drawImage(this.bgCache, 0, 0);
+    ctx.drawImage(this.fundo, 0, 0, W, H);
 
-    // Ondas animadas do rio
-    const riverTop = this.canvas.height * 0.26;
+    // Ondas que correm para o igarapé
     ctx.save();
-    ctx.beginPath(); ctx.rect(0, riverTop, W, this.canvas.height - riverTop); ctx.clip();
-    ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 1.5;
-    for (let row = 0; row < 5; row++) {
-      const wy = riverTop + (this.canvas.height - riverTop) * (0.10 + row * 0.18);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = 1.5;
+    const fase = this.movimentoReduzido ? 0 : this.faseDoRio;
+    for (let linha = 0; linha < 5; linha++) {
+      const y = rioTopo + (H - rioTopo) * (0.12 + linha * 0.19);
       ctx.beginPath();
-      for (let x = 0; x <= W; x += 10) {
-        const sy = wy + Math.sin(x * 0.022 + this.riverPhase + row * 1.1) * 3.5;
-        x === 0 ? ctx.moveTo(x, sy) : ctx.lineTo(x, sy);
+      for (let x = 0; x <= W; x += 12) {
+        const sy = y + Math.sin(x * 0.022 - fase * 2 + linha * 1.1) * 3.5;
+        if (x === 0) ctx.moveTo(x, sy); else ctx.lineTo(x, sy);
       }
       ctx.stroke();
     }
     ctx.restore();
   }
 
-  /* ── Draw: 4 lixeiras ───────────────────────────────────────────── */
-  _drawBins(ctx) {
-    const bins = this._getBinPositions();
-    for (let i = 0; i < bins.length; i++) {
-      const b       = bins[i];
-      const hovered = this.hoveredBin === i && this.state === 'idle';
-      const scale   = hovered ? 1.10 : 1;
-
+  _desenharColetores(ctx) {
+    const { coletores, rotulo } = this.geo;
+    coletores.forEach((c, i) => {
+      const emFoco = this.emFoco === i && this.estado === 'derivando';
+      const lado = c.lado * (emFoco ? 1.08 : 1);
       ctx.save();
-      ctx.translate(b.x, b.y + b.h / 2);
-      ctx.scale(scale, scale);
-      if (hovered) { ctx.shadowColor = b.def.hoverColor; ctx.shadowBlur = 20; }
-
-      this._drawSprite(ctx, b.def.src, b.def.emoji, 0, 0, b.w, b.h);
-
-      ctx.shadowBlur   = 0;
-      ctx.globalAlpha  = hovered ? 1 : 0.78;
-      ctx.fillStyle    = hovered ? '#ffffff' : '#b3d8f5';
-      const labelSize = Math.max(8, Math.round(this.canvas.width / BIN_DEFS.length * 0.12));
-      ctx.font = `bold ${labelSize}px sans-serif`;            ctx.textAlign    = 'center'; ctx.textBaseline = 'top';
-      ctx.fillText(b.def.label, 0, b.h / 2 + 3);
+      if (emFoco) { ctx.shadowColor = c.def.brilho; ctx.shadowBlur = 22; }
+      const img = this._imagem(c.def.src);
+      if (img) ctx.drawImage(img, c.x - lado / 2, c.y - lado / 2, lado, lado);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = emFoco ? '#ffffff' : '#d7ecff';
+      ctx.font = `700 ${rotulo}px ${FONTE}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(c.def.label, c.x, c.y + c.lado / 2 + 4);
       ctx.restore();
+    });
+  }
+
+  _desenharResiduo(ctx) {
+    if (!this.residuo) return;
+    const { tamanho, texto } = this.geo;
+    const r = this.residuo;
+    const derivando = this.estado === 'derivando';
+    const balanco = derivando && !this.movimentoReduzido ? Math.sin(r.balanco) * 4 : 0;
+    const img = this._imagem(r.def.src);
+
+    ctx.save();
+    ctx.translate(r.x, r.y + balanco);
+    if (this.estado === 'voando') {
+      const escala = 1 - this.progressoVoo * 0.45;
+      ctx.scale(escala, escala);
+      if (!this.movimentoReduzido) ctx.rotate(this.progressoVoo * Math.PI * 2);
     }
-  }
-
-  /* ── Draw: item de resíduo ──────────────────────────────────────── */
-  _drawCurrentItem(ctx) {
-    if (!this.currentTrash) return;
-    const it  = this.currentTrash;
-    const SZ  = Math.round(this.canvas.width * 0.10);
-    const bob = this.state === 'idle' ? Math.sin(it.wobble) * 5 : 0;
-
-    ctx.save();
-    ctx.translate(Math.round(it.x), Math.round(it.y + bob));
-    if (this.state === 'throwing') ctx.rotate(this.throwProgress * Math.PI * 5);
-    this._drawSprite(ctx, it.def.src, it.def.emoji, 0, 0, SZ, SZ);
+    if (img) ctx.drawImage(img, -tamanho / 2, -tamanho / 2, tamanho, tamanho);
     ctx.restore();
 
-    if (this.state === 'idle') {
-      ctx.save();
-      ctx.shadowColor = '#000'; ctx.shadowBlur = 5;
-      ctx.fillStyle   = '#ffffff';
-      ctx.font        = `bold ${Math.round(this.canvas.width * 0.028)}px sans-serif`;
-      ctx.textAlign   = 'center'; ctx.textBaseline = 'top';
-      ctx.fillText(it.def.label, it.x, Math.round(it.y + SZ / 2 + 6 + bob));
-      ctx.restore();
-    }
-  }
+    if (!derivando) return;
 
-  /* ── Draw: prompt piscante ──────────────────────────────────────── */
-  _drawPrompt(ctx) {
-    if (this.state !== 'idle' || !this.currentTrash) return;
-    const W = this.canvas.width;
-    const H = this.canvas.height;
+    // Nome do resíduo e, logo abaixo, quanto falta para ele chegar ao igarapé.
+    const base = r.y + tamanho / 2 + 6 + balanco;
     ctx.save();
-    ctx.globalAlpha  = 0.5 + Math.sin(Date.now() * 0.004) * 0.3;
-    ctx.fillStyle    = '#a0d8ef';
-    ctx.font         = `${Math.round(W * 0.022)}px sans-serif`;
-    ctx.textAlign    = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('👆 Clique no coletor certo para arremessar!', W / 2, H * 0.64);
-    ctx.restore();
-  }
-
-  /* ── Draw: marca ✓ / ✗ ─────────────────────────────────────────── */
-  _drawResultMark(ctx) {
-    if (this.state !== 'result' || !this.throwTarget) return;
-    ctx.save();
-    ctx.globalAlpha  = Math.min(1, this.resultFrames / 20);
-    ctx.font         = `bold ${Math.round(this.canvas.width * 0.07)}px sans-serif`;
-    ctx.textAlign    = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle    = this.lastCorrect ? '#7df0c8' : '#ff5252';
-    ctx.fillText(this.lastCorrect ? '✓' : '✗', this.throwTarget.endX, this.throwTarget.endY);
-    ctx.restore();
-  }
-
-  /* ── Draw: highlight na lixeira CORRETA após erro (BUG CORRIGIDO) ─
-     Usa lastCorrectBinId (salvo antes de nullar currentTrash) para
-     mostrar a lixeira que o jogador deveria ter escolhido.
-     ─────────────────────────────────────────────────────────────────── */
-  _drawCorrectBinHint(ctx) {
-    if (this.state !== 'result' || this.lastCorrect || !this.lastCorrectBinId) return;
-    const bins       = this._getBinPositions();
-    const correctBin = bins.find(b => b.def.id === this.lastCorrectBinId);
-    if (!correctBin) return;
-
-    const alpha = (this.resultFrames / RESULT_FRAMES) * 0.85;
-    const pulse  = 1 + Math.sin(Date.now() * 0.015) * 0.06;
-
-    // Anel verde pulsante ao redor da lixeira correta
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.strokeStyle = '#7df0c8';
-    ctx.lineWidth   = 3;
-    ctx.shadowColor = '#7df0c8';
-    ctx.shadowBlur  = 12;
-    ctx.beginPath();
-    ctx.roundRect(
-      correctBin.x - (correctBin.w * pulse) / 2 - 6,
-      correctBin.y - 6,
-      correctBin.w * pulse + 12,
-      correctBin.h + 12,
-      8,
-    );
-    ctx.stroke();
-
-    // Seta e label "→ Papel" abaixo da lixeira
-    ctx.shadowBlur   = 0;
-    ctx.fillStyle    = '#7df0c8';
-    ctx.font         = `bold ${Math.round(this.canvas.width * 0.030)}px sans-serif`;
-    ctx.textAlign    = 'center'; ctx.textBaseline = 'bottom';
-    ctx.fillText('👆', correctBin.x, correctBin.y - 2);
-
-    ctx.font         = `${Math.round(this.canvas.width * 0.019)}px sans-serif`;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+    ctx.shadowBlur = 5;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 ${texto}px ${FONTE}`;
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText(`→ "${correctBin.def.label}"`, correctBin.x, correctBin.y + correctBin.h + 16);
+    ctx.fillText(r.def.label, r.x, base);
+    ctx.shadowBlur = 0;
+
+    const largura = tamanho * 1.1;
+    const resto = 1 - r.deriva;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.fillRect(r.x - largura / 2, base + texto + 6, largura, 5);
+    ctx.fillStyle = resto < 0.3 ? '#ff8a65' : '#ffe082';
+    ctx.fillRect(r.x - largura / 2, base + texto + 6, largura * resto, 5);
     ctx.restore();
   }
 
-  /* ── Draw: frame completo ───────────────────────────────────────── */
+  _desenharResultado(ctx) {
+    if (this.estado !== 'resultado') return;
+    const { texto } = this.geo;
+
+    if (this.voo) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, this.pausa / 20);
+      ctx.font = `800 ${Math.round(this.voo.alvo.lado * 0.6)}px ${FONTE}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = this.acertou ? '#7df0c8' : '#ff5252';
+      ctx.fillText(this.acertou ? '✓' : '✗', this.voo.fim.x, this.voo.fim.y);
+      ctx.restore();
+    }
+
+    // No erro, o coletor certo ganha um contorno e o nome dele vai por escrito.
+    if (this.dica) {
+      const d = this.dica;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, this.pausa / 20);
+      ctx.strokeStyle = '#7df0c8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.rect(d.celula.x + 3, d.celula.y + 1, d.celula.w - 6, d.celula.h - 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+      ctx.shadowBlur = 5;
+      ctx.font = `700 ${texto}px ${FONTE}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`O certo era o coletor de ${d.def.nome}`, this.W / 2, this.geo.linhaDoRio);
+      ctx.restore();
+    }
+  }
+
   draw() {
     const ctx = this.ctx;
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    this._drawBackground(ctx);
-    this._drawBins(ctx);
-    this._drawCurrentItem(ctx);
-    this._drawResultMark(ctx);
-    this._drawCorrectBinHint(ctx);
-    this._drawPrompt(ctx);
+    ctx.clearRect(0, 0, this.W, this.H);
+    this._desenharFundo(ctx);
+    this._desenharColetores(ctx);
+    this._desenharResiduo(ctx);
+    this._desenharResultado(ctx);
     this.parts.draw(ctx);
   }
 
-  /* ── Fim de jogo ────────────────────────────────────────────────── */
-  endGame(byHearts = false) {
+  /* ── Fim de partida ─────────────────────────────────────────────── */
+
+  // A base pede um endGame(); aqui ele é o mesmo fechamento de sempre.
+  endGame() { this._encerrar(); }
+
+  _encerrar() {
     if (!this.gameActive) return;
     this.gameActive = false;
     this.timer.stop();
     this.stopLoop();
-    this._clearAllTimers();
-    this._dimCanvas(0.72);
+    this.raiz.dataset.estado = 'fim';
 
-    const accuracy    = this.totalThrown > 0
-      ? Math.round(((this.totalThrown - this.wrongCount) / this.totalThrown) * 100) : 0;
-    const success     = !byHearts && this.score.score >= WIN_SCORE;
-    const isNewRecord = this.score.saveRecord();
-    if (success) this._store.setBool('completed', true);
+    const pontos   = this.score.score;
+    const semVidas = this.lives.isDepleted();
+    const venceu   = !semVidas && pontos >= WIN_SCORE;
+    const recorde  = this.score.saveRecord() && pontos > 0;
+    if (venceu) this._store.setBool('completed', true);
 
-    const wrapper = this.container.querySelector('.m1-wrap');
-    const overlay = GameOverlay.show(wrapper, {
-      title:      byHearts ? '💀 Vidas esgotadas!' : success ? '🌊 Rio mais limpo!' : '😔 O rio ainda está poluído...',
-      titleColor: success ? '#7df0c8' : '#ff6b6b',
-      rows: [
-        GameOverlay.scoreRow(this.score.score),
-        GameOverlay.comboRow(this.combo.maxCombo),
-        { html: `<div style="color:#d0eeff;font-size:0.88rem;">Precisão: <strong style="color:#ffd600">${accuracy}%</strong> (${this.totalThrown} arremessos)</div>` },
-        { html: success
-          ? `<div style="color:#7df0c8;font-size:0.82rem;">🐬 Botos e pirarucus agradecem!</div>`
-          : `<div style="color:#ff9080;font-size:0.82rem;">Resíduo separado na origem não chega ao igarapé.</div>` },
+    const tentativas = this.acertos + this.erros.length + this.escapes;
+    const maiorMultiplicador = this.combo.maxCombo >= 6 ? 3 : this.combo.maxCombo >= 3 ? 2 : 1;
+    this.finishGame(venceu, pontos, {
+      titulo: venceu ? 'Rio mais limpo!' : semVidas ? 'As vidas acabaram.' : `Faltaram ${WIN_SCORE - pontos} pontos.`,
+      numeros: [
+        ['Pontos', pontos],
+        ['Acertos', `${this.acertos} de ${tentativas}`],
+        ['Maior combo', `×${maiorMultiplicador}`],
       ],
-      badges: [
-        GameOverlay.recordBadge(isNewRecord && this.score.score > 0),
-        GameOverlay.prevRecordBadge(this.score.bestScore, isNewRecord),
-      ],
-      buttons: [
-        GameOverlay.replayButton('m1-btn-replay',
-          byHearts ? '🔁 Tentar Novamente' : '🔄 Jogar Novamente',
-          () => { GameOverlay.dismiss(overlay); this.restartGame(); },
-        ),
-        GameOverlay.continueButton('m1-btn-continue', success,
-          () => {
-            GameOverlay.dismiss(overlay);
-            this.finishGame(success, this.score.score);
-          },
-        ),
-      ],
-      footer: !success && !this._store.getBool('completed')
-        ? `Atinja ${WIN_SCORE} pts para desbloquear a próxima missão` : '',
+      consequencia: this._consequencia(),
+      recorde,
     });
   }
 
-  /* ── Reinício ───────────────────────────────────────────────────── */
-  restartGame() {
-    this._clearAllTimers();
-    this.timer.stop();
-    this.stopLoop();
-
-    this.state            = 'idle';
-    this.currentTrash     = null;
-    this.throwProgress    = 0;
-    this.resultFrames     = 0;
-    this.throwTarget      = null;
-    this.lastCorrectBinId = null;
-    this.hoveredBin       = -1;
-    this.totalThrown      = 0;
-    this.wrongCount       = 0;
-    this.riverPhase       = 0;
-    this.bgCache          = null;
-    this.isReplay         = true;
-
-    this.score.reset();
-    this.combo.reset();
-    this.lives.reset();
-    this.parts.clear();
-    this.timer.reset();
-    this.missions.reset();
-
-    this.hud.setText('score', 0);
-    this.hud.setText('combo', '—');
-    this.hud.setStyle('combo', 'color', '#ffd600');
-    this.hud.setVisible('bestWrap', this.score.bestScore > 0);
-    this.hud.setText('best', this.score.bestScore);
-
-    this.gameActive = true;
-    this._spawnNextItem();
-    this.timer.start();
-    this.missions.start();
-    this.gameLoop();
+  // O que as escolhas desta partida significaram, em uma ou duas frases.
+  _consequencia() {
+    const frases = [];
+    if (this.acertos > 0) {
+      frases.push(this.acertos === 1
+        ? '1 resíduo foi para o coletor certo e não chegou ao igarapé.'
+        : `${this.acertos} resíduos foram para o coletor certo e não chegaram ao igarapé.`);
+    }
+    if (this.escapes > 0) {
+      frases.push(this.escapes === 1 ? '1 escapou rio abaixo.' : `${this.escapes} escaparam rio abaixo.`);
+    }
+    // Até três erros diferentes, para lembrar onde cada um vai.
+    const lembretes = [...new Map(this.erros.map((e) => [e.residuo, e])).values()].slice(0, 3)
+      .map((e) => `${e.residuo.toLowerCase()} vai no coletor de ${e.coletor}`);
+    if (lembretes.length) frases.push(`Para lembrar: ${lembretes.join('; ')}.`);
+    return frases.join(' ');
   }
 }

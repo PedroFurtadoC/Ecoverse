@@ -3,20 +3,44 @@
 // só é baixado quando a missão abre, então nada aqui importa o jogo direto.
 //
 // A lista de imagens e outros recursos fica no próprio jogo (export MANIFESTO).
+//
+// Campos de cada registro:
+//   titulo, carregar, classe    o nome na tela e de onde vem o código
+//   objetivo, comoJogar         a abertura, em uma frase cada
+//   demo                        o gesto principal, animado (shell/demo.js)
+//   orientacao                  'paisagem' convida a deitar o aparelho; 'qualquer' não
+//   palcoCheio                  o jogo ocupa o palco inteiro e se ajusta sozinho
+//   aprendizado                 o que fica da missão: problema, saída e ODS
+//   carregando                  mensagens da barra de carregamento
+//   resultadoProprio            jogo que ainda mostra a própria tela de fim
 
 export const JOGOS = Object.freeze({
   andre_1: {
     titulo: 'Amazônia',
     carregar: () => import('../andre/modulo1.js'),
     classe: 'Modulo1',
-    objetivo: 'Mande cada resíduo para o coletor certo antes que ele siga rio abaixo.',
-    comoJogar: 'Toque no coletor que combina com o resíduo.',
+    palcoCheio: true,
+    orientacao: 'qualquer',
+    objetivo: 'Mande cada resíduo para o coletor certo antes que ele chegue ao igarapé.',
+    comoJogar: 'Toque no coletor que combina com o resíduo. No teclado, use as teclas de 1 a 6.',
+    demo: {
+      tipo: 'escolher',
+      item: { sprite: 'waste-plastic-pet' },
+      opcoes: [{ sprite: 'bin-paper' }, { sprite: 'bin-plastic' }, { sprite: 'bin-metal' }],
+      certa: 1
+    },
+    aprendizado: {
+      problema: 'Resíduo descartado perto da água desce com a chuva e com a cheia até os igarapés e o rio.',
+      saida: 'Separar cada material no coletor certo deixa o resíduo limpo para a reciclagem e longe da água.',
+      ods: [6, 12]
+    },
     carregando: ['Enchendo o rio…', 'Alinhando os coletores…', 'Quase lá…']
   },
   andre_2: {
     titulo: 'Bacia do Congo',
     carregar: () => import('../andre/modulo2.js'),
     classe: 'Modulo2',
+    resultadoProprio: true,
     objetivo: 'Separe os resíduos eletrônicos antes que eles toquem o solo.',
     comoJogar: 'Toque no coletor certo: metal, eletrônico ou perigoso.',
     carregando: ['Abrindo os contêineres…', 'Conferindo os coletores…', 'Quase lá…']
@@ -25,6 +49,7 @@ export const JOGOS = Object.freeze({
     titulo: 'Mata Atlântica',
     carregar: () => import('../felipe/modulo3.js'),
     classe: 'Modulo3',
+    resultadoProprio: true,
     objetivo: 'Tire os resíduos do rio sem pegar os animais.',
     comoJogar: 'Leve a rede até o resíduo e toque para capturar.',
     carregando: ['Seguindo a nascente…', 'Preparando a rede…', 'Quase lá…']
@@ -33,6 +58,7 @@ export const JOGOS = Object.freeze({
     titulo: 'Bornéu',
     carregar: () => import('../felipe/modulo4.js'),
     classe: 'Modulo4',
+    resultadoProprio: true,
     objetivo: 'Segure o fogo, recolha os resíduos e resgate os orangotangos.',
     comoJogar: 'Toque no fogo para apagar e no resíduo para recolher.',
     carregando: ['Entrando na floresta…', 'Enchendo os baldes…', 'Quase lá…']
@@ -41,6 +67,7 @@ export const JOGOS = Object.freeze({
     titulo: 'Madagascar',
     carregar: () => import('../pedro_borges/modulo5.js'),
     classe: 'Modulo5',
+    resultadoProprio: true,
     objetivo: 'Solte os animais presos nas redes antes que o ar acabe.',
     comoJogar: 'Nade até o animal e fique perto dele. Suba para respirar.',
     carregando: ['Vestindo o equipamento…', 'Descendo ao recife…', 'Quase lá…']
@@ -49,6 +76,7 @@ export const JOGOS = Object.freeze({
     titulo: 'Pantanal',
     carregar: () => import('../pedro_borges/modulo6.js'),
     classe: 'Modulo6',
+    resultadoProprio: true,
     objetivo: 'Recolha os resíduos de cada fase sem cair na água nem tocar no fogo.',
     comoJogar: 'Pule entre os troncos e as pedras.',
     carregando: ['Chegando ao Pantanal…', 'Acordando a lontra…', 'Quase lá…']
@@ -57,6 +85,7 @@ export const JOGOS = Object.freeze({
     titulo: 'Grande Barreira de Coral',
     carregar: () => import('../thiago/modulo7.js'),
     classe: 'Modulo7',
+    resultadoProprio: true,
     objetivo: 'Recolha o plástico que passa pelo recife sem tocar nos peixes.',
     comoJogar: 'Toque só no plástico.',
     carregando: ['Mergulhando no recife…', 'Procurando o plástico…', 'Quase lá…']
@@ -65,6 +94,7 @@ export const JOGOS = Object.freeze({
     titulo: 'Cordilheira dos Andes',
     carregar: () => import('../thiago/modulo8.js'),
     classe: 'Modulo8',
+    resultadoProprio: true,
     objetivo: 'Leve cada resíduo ao coletor certo antes que ele se acumule na neve.',
     comoJogar: 'Arraste o resíduo até o coletor da cor dele.',
     carregando: ['Subindo a trilha…', 'Posicionando os coletores…', 'Quase lá…']
@@ -73,6 +103,7 @@ export const JOGOS = Object.freeze({
     titulo: 'Triagem relâmpago',
     carregar: () => import('../_demo/triagem-demo.js'),
     classe: 'TriagemEasterEgg',
+    resultadoProprio: true,
     objetivo: 'Separe oito resíduos em um minuto.',
     comoJogar: 'Toque no coletor certo para cada resíduo.',
     carregando: ['Abrindo a triagem…', 'Trazendo os coletores…', 'Quase lá…']

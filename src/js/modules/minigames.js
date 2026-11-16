@@ -90,7 +90,8 @@ async function preparar(s) {
     instancia.montar?.();
 
     if (!s.ciclo.ir(READY)) return;
-    palco.mostrarPronto(s.jogo, { aoJogar: () => iniciar(s) });
+    if (s.repeticao) iniciar(s);
+    else palco.mostrarPronto(s.jogo, { aoJogar: () => { palco.prepararTelaParaJogar(s.jogo); iniciar(s); } });
   } catch (erro) {
     if (erro?.name === 'AbortError' || s !== sessao) return;
     falhar(s, erro);
@@ -143,14 +144,39 @@ function terminar(s, resultado) {
     console.warn(`[minigames] ${s.tipo} terminou antes de começar (estado ${s.ciclo.estado})`);
     return;
   }
-  fechar(s, { success: resultado?.success === true, perfect: resultado?.perfect === true });
+
+  const venceu = resultado?.success === true;
+  const perfeito = venceu && resultado?.perfect === true;
+  s.melhor = { success: s.melhor.success || venceu, perfect: s.melhor.perfect || perfeito };
+
+  // Jogo que ainda mostra a própria tela de fim já passou por ela.
+  if (s.jogo.resultadoProprio) {
+    fechar(s, s.melhor);
+    return;
+  }
+
+  // A partida acabou: o jogo para, e a última imagem dele fica de fundo.
+  destruirInstancia(s);
+  palco.mostrarBotaoDePausa(false);
+  palco.mostrarResultado(s.jogo, { venceu, perfeito, ...resultado?.resumo }, {
+    aoRepetir: () => repetir(s),
+    aoContinuar: () => fechar(s, s.melhor)
+  });
+}
+
+function repetir(s) {
+  if (s !== sessao || !s.ciclo.em(COMPLETED)) return;
+  s.ciclo = criarCiclo();
+  s.repeticao = true;
+  preparar(s);
 }
 
 function cancelar(s) {
   if (s !== sessao || s.ciclo.encerrado) return;
   s.cancelamento.abort();
   s.ciclo.ir(CANCELLED);
-  fechar(s, { success: false, perfect: false });
+  // Sair no meio de uma revanche não apaga a vitória de antes.
+  fechar(s, s.melhor);
 }
 
 function fechar(s, { success, perfect }) {
@@ -169,7 +195,8 @@ function fechar(s, { success, perfect }) {
 function pedirSaida() {
   const s = sessao;
   if (!s) return;
-  if (s.ciclo.em(PLAYING) && typeof s.instancia?.pause === 'function') pausar(s);
+  if (s.ciclo.em(COMPLETED)) fechar(s, s.melhor);
+  else if (s.ciclo.em(PLAYING) && typeof s.instancia?.pause === 'function') pausar(s);
   else cancelar(s);
 }
 
@@ -204,7 +231,12 @@ export function open(tipo, aoFim) {
     aoFim,
     instancia: null,
     cancelamento: new AbortController(),
-    ciclo: criarCiclo()
+    ciclo: criarCiclo(),
+    // "Jogar de novo" pula a abertura e começa direto.
+    repeticao: false,
+    // O melhor desfecho da sessão é o que vale: quem venceu e resolveu jogar
+    // de novo não perde a vitória se for pior na revanche.
+    melhor: { success: false, perfect: false }
   };
   sessao = s;
 

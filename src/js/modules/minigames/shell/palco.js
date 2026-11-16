@@ -1,10 +1,19 @@
 // A parte visível do shell dos minigames: a barra do topo, a área onde o
 // jogo é montado e as cenas que aparecem por cima dela (carregando, pronto
-// para jogar, pausa e erro). Não conhece regra de jogo nem estado da partida:
-// só desenha o que o orquestrador pede e avisa quando um botão é acionado.
+// para jogar, pausa, resultado e erro). Não conhece regra de jogo nem estado
+// da partida: só desenha o que o orquestrador pede e avisa quando um botão é
+// acionado.
+
+import { QUIZ_ODS_DATA } from '../../../config/data.js';
+import { criarDemo } from './demo.js';
 
 let dom = null;
 let aoApertarTab = null;
+let pararDeOlharOrientacao = null;
+let entrouEmTelaCheia = false;
+
+const DE_PE = '(orientation: portrait)';
+const TOQUE = '(pointer: coarse)';
 
 function pegarDom() {
   if (dom) return dom;
@@ -14,7 +23,8 @@ function pegarDom() {
     area:      document.getElementById('mg-grid'),
     cena:      document.getElementById('mg-cena'),
     sair:      document.getElementById('mg-exit-btn'),
-    pausa:     document.getElementById('mg-pause-btn')
+    pausa:     document.getElementById('mg-pause-btn'),
+    telaCheia: document.getElementById('mg-fullscreen-btn')
   };
   return dom;
 }
@@ -24,7 +34,7 @@ function criar(tag, { classe, texto, ...atributos } = {}, filhos = []) {
   if (classe) no.className = classe;
   if (texto !== undefined) no.textContent = texto;
   for (const [nome, valor] of Object.entries(atributos)) no.setAttribute(nome, valor);
-  no.append(...filhos);
+  no.append(...filhos.filter(Boolean));
   return no;
 }
 
@@ -38,19 +48,25 @@ function botao(rotulo, classe, aoClicar) {
 // dentro dela enquanto ela estiver na tela.
 function mostrarCena(nome, filhos, { focar = true } = {}) {
   const d = pegarDom();
+  pararDeOlharOrientacao?.();
+  pararDeOlharOrientacao = null;
   const cartao = criar('div', { classe: `mg-cena__cartao mg-cena__cartao--${nome}` }, filhos);
   d.cena.replaceChildren(cartao);
   d.cena.dataset.cena = nome;
   d.cena.hidden = false;
+  d.cena.scrollTop = 0;
   d.area.inert = true;
   if (focar) cartao.querySelector('button')?.focus({ preventScroll: true });
 }
 
 export function esconderCena() {
   const d = pegarDom();
+  pararDeOlharOrientacao?.();
+  pararDeOlharOrientacao = null;
   d.cena.hidden = true;
   d.cena.replaceChildren();
   delete d.cena.dataset.cena;
+  delete d.cena.dataset.resultado;
   d.area.inert = false;
 }
 
@@ -62,11 +78,15 @@ export function abrir(jogo, { aoSair, aoPausar }) {
   const d = pegarDom();
   d.titulo.textContent = jogo.titulo;
   d.area.replaceChildren();
-  d.area.className = 'mg-grid';
+  // Jogo que já se ajusta à tela ocupa o palco inteiro; os outros ficam na
+  // coluna estreita de antes até serem reformados.
+  d.area.className = jogo.palcoCheio ? 'mg-grid mg-grid--cheio' : 'mg-grid';
   d.area.style.display = 'block';
   d.pausa.hidden = true;
   d.sair.onclick = aoSair;
   d.pausa.onclick = aoPausar;
+  d.telaCheia.hidden = !document.fullscreenEnabled;
+  d.telaCheia.onclick = alternarTelaCheia;
   d.container.classList.add('active');
 
   aoApertarTab = (e) => {
@@ -85,11 +105,14 @@ export function abrir(jogo, { aoSair, aoPausar }) {
 export function fechar() {
   const d = pegarDom();
   esconderCena();
+  sairDaTelaCheia();
   d.container.classList.remove('active');
   d.area.replaceChildren();
+  d.area.className = 'mg-grid';
   d.pausa.hidden = true;
   d.sair.onclick = null;
   d.pausa.onclick = null;
+  d.telaCheia.onclick = null;
   if (aoApertarTab) document.removeEventListener('keydown', aoApertarTab);
   aoApertarTab = null;
 }
@@ -99,10 +122,47 @@ export function area() {
 }
 
 export function limparArea() {
-  const d = pegarDom();
-  d.area.replaceChildren();
-  d.area.className = 'mg-grid';
+  pegarDom().area.replaceChildren();
 }
+
+/* ── Tela cheia e orientação ─────────────────────────────────────────────── */
+
+// Só funciona a partir de um gesto do jogador, e nem todo aparelho tem (o
+// iPhone não tem). Por isso nada depende dela: quando falha, o jogo segue no
+// tamanho da janela.
+async function entrarEmTelaCheia(orientacao) {
+  const d = pegarDom();
+  if (document.fullscreenElement || !d.container.requestFullscreen) return;
+  try {
+    await d.container.requestFullscreen({ navigationUI: 'hide' });
+    entrouEmTelaCheia = true;
+    if (orientacao === 'paisagem') await screen.orientation?.lock?.('landscape');
+  } catch (erro) { /* sem tela cheia ou sem trava de orientação: segue na janela */ }
+}
+
+function sairDaTelaCheia() {
+  if (!entrouEmTelaCheia) return;
+  entrouEmTelaCheia = false;
+  try { screen.orientation?.unlock?.(); } catch (erro) { /* nada travado */ }
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+}
+
+function alternarTelaCheia() {
+  if (document.fullscreenElement) {
+    entrouEmTelaCheia = true;
+    sairDaTelaCheia();
+  } else {
+    entrarEmTelaCheia(null);
+  }
+}
+
+// No celular e no tablet, apertar "Jogar" também leva o jogo para a tela
+// cheia. No computador a pessoa escolhe pelo botão da barra.
+export function prepararTelaParaJogar(jogo) {
+  if (window.matchMedia(TOQUE).matches) entrarEmTelaCheia(jogo.orientacao);
+}
+
+/* ── Cenas ───────────────────────────────────────────────────────────────── */
 
 export function mostrarCarregando(jogo) {
   const barra = criar('div', {
@@ -137,15 +197,40 @@ export function mostrarCarregando(jogo) {
   };
 }
 
+// Abertura do jogo: o objetivo em uma frase, o gesto mostrado numa animação
+// curta e o botão. Não tem duração: quem já entendeu aperta "Jogar" na hora.
 export function mostrarPronto(jogo, { aoJogar }) {
   const jogar = botao('Jogar', 'mg-botao--principal', aoJogar);
   jogar.id = 'mg-jogar';
+
+  // Jogo que fica melhor deitado convida a girar o aparelho, mas nunca
+  // obriga: o botão continua lá, e o jogo funciona de pé.
+  const girar = criar('div', { classe: 'mg-girar', hidden: '' }, [
+    criar('span', { classe: 'mg-girar__aparelho', 'aria-hidden': 'true' }),
+    criar('p', { classe: 'mg-girar__texto', texto: 'Este jogo fica melhor com o aparelho deitado.' })
+  ]);
+
   mostrarCena('pronto', [
     cabecalho(jogo),
     criar('h3', { classe: 'mg-cena__titulo', texto: jogo.objetivo }),
+    criarDemo(jogo.demo),
     criar('p', { classe: 'mg-cena__mensagem', texto: jogo.comoJogar }),
+    girar,
     jogar
   ]);
+
+  if (jogo.orientacao === 'paisagem') {
+    const dePe = window.matchMedia(DE_PE);
+    const toque = window.matchMedia(TOQUE);
+    const atualizar = () => {
+      const convidar = dePe.matches && toque.matches;
+      girar.hidden = !convidar;
+      jogar.textContent = convidar ? 'Jogar assim mesmo' : 'Jogar';
+    };
+    atualizar();
+    dePe.addEventListener('change', atualizar);
+    pararDeOlharOrientacao = () => dePe.removeEventListener('change', atualizar);
+  }
 }
 
 export function mostrarPausa({ aoContinuar, aoSair }) {
@@ -170,6 +255,48 @@ export function mostrarErro(jogo, { aoTentar, aoSair }) {
     criar('p', { classe: 'mg-cena__mensagem', texto: 'Confira a internet e tente de novo.' }),
     criar('div', { classe: 'mg-cena__botoes' }, [tentar, sair])
   ]);
+}
+
+// Fim de partida, igual em todos os jogos: o que aconteceu, os números da
+// partida e o que fica de aprendizado (o problema, a saída e a consequência
+// das escolhas de quem jogou).
+//
+// resultado: { venceu, perfeito, titulo, numeros: [[rotulo, valor]], consequencia, recorde }
+export function mostrarResultado(jogo, resultado, { aoRepetir, aoContinuar }) {
+  const { venceu, perfeito = false, numeros = [], consequencia = '', recorde = false } = resultado;
+  const selo = perfeito ? 'Partida perfeita' : venceu ? 'Missão cumprida' : 'Ainda não foi dessa vez';
+  const titulo = resultado.titulo ?? (venceu ? 'Você conseguiu!' : 'Quase lá.');
+
+  const lista = criar('dl', { classe: 'mg-resultado__numeros' }, numeros.map(([rotulo, valor]) =>
+    criar('div', { classe: 'mg-resultado__numero' }, [
+      criar('dt', { texto: rotulo }),
+      criar('dd', { texto: String(valor) })
+    ])));
+
+  const aprendizado = jogo.aprendizado && criar('section', { classe: 'mg-resultado__aprendizado' }, [
+    criar('h4', { texto: 'O que fica desta missão' }),
+    criar('p', {}, [criar('strong', { texto: 'O problema: ' }), jogo.aprendizado.problema]),
+    criar('p', {}, [criar('strong', { texto: 'A saída: ' }), jogo.aprendizado.saida]),
+    consequencia && criar('p', {}, [criar('strong', { texto: 'Na sua partida: ' }), consequencia]),
+    jogo.aprendizado.ods?.length && criar('p', { classe: 'mg-resultado__ods' }, jogo.aprendizado.ods.map((id) =>
+      criar('span', { classe: 'mg-resultado__ods-item', texto: `ODS ${id} · ${QUIZ_ODS_DATA.find((o) => o.id === id)?.title ?? ''}` })))
+  ]);
+
+  // Quem venceu segue em frente; quem perdeu tem a nova tentativa em destaque.
+  const continuar = botao(venceu ? 'Continuar' : 'Voltar ao globo', venceu ? 'mg-botao--principal' : 'mg-botao--secundario', aoContinuar);
+  continuar.id = 'mg-resultado-continuar';
+  const repetir = botao(venceu ? 'Jogar de novo' : 'Tentar de novo', venceu ? 'mg-botao--secundario' : 'mg-botao--principal', aoRepetir);
+  repetir.id = 'mg-resultado-repetir';
+
+  mostrarCena('resultado', [
+    criar('p', { classe: `mg-resultado__selo mg-resultado__selo--${venceu ? 'vitoria' : 'derrota'}`, texto: selo }),
+    criar('h3', { classe: 'mg-cena__titulo', texto: titulo, role: 'status' }),
+    recorde && criar('p', { classe: 'mg-resultado__recorde', texto: 'Novo recorde!' }),
+    numeros.length ? lista : null,
+    aprendizado,
+    criar('div', { classe: 'mg-cena__botoes' }, venceu ? [continuar, repetir] : [repetir, continuar])
+  ]);
+  pegarDom().cena.dataset.resultado = venceu ? 'vitoria' : 'derrota';
 }
 
 export function mostrarBotaoDePausa(visivel) {

@@ -1,4 +1,4 @@
-import { expect, abrirCardDaMissao, iniciarMissao } from './base.js';
+import { expect, abrirCardDaMissao, iniciarMissao, concluirPartida } from './base.js';
 
 const CLASSE = {
   1: 'Modulo1', 2: 'Modulo2', 3: 'Modulo3', 4: 'Modulo4',
@@ -42,7 +42,7 @@ export async function jogosDeMentira(page, resultados = {}) {
 export async function jogarMissao(page, missao) {
   await abrirCardDaMissao(page, missao);
   await iniciarMissao(page);
-  await expect(page.locator('#minigame-container')).not.toHaveClass(/active/);
+  await concluirPartida(page);
   // A foto de missão concluída cobre a tela por alguns segundos; um toque a fecha.
   const foto = page.locator('.completion-overlay');
   if (await foto.count()) await foto.first().click({ force: true }).catch(() => {});

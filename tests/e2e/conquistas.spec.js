@@ -1,4 +1,4 @@
-import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, lerSave, lerHud } from './apoio/base.js';
+import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, concluirPartida, lerSave, lerHud } from './apoio/base.js';
 import { jogosDeMentira, jogarMissao, fazerPomodoro, fecharPomodoro, jogarTriagemPerfeita } from './apoio/jornada.js';
 import { ACHIEVEMENTS, MISSIONS, QUIZ_ODS_DATA } from '../../src/js/config/data.js';
 
@@ -113,6 +113,7 @@ test.describe('conquistas', () => {
 
     await abrirCardDaMissao(page, 1);
     await iniciarMissao(page);
+    await concluirPartida(page);
     await expect(page.locator('.achievement-notification')).toHaveCount(1);
     await expect(page.locator('.achievement-notification')).toContainText('Primeiro Passo');
     await page.clock.fastForward(6000);
@@ -120,7 +121,7 @@ test.describe('conquistas', () => {
 
     await abrirCardDaMissao(page, 2);
     await iniciarMissao(page);
-    await expect(page.locator('#minigame-container')).not.toHaveClass(/active/);
+    await concluirPartida(page);
     await expect(page.locator('#hud-progress-text')).toHaveText('2/8');
     await expect(page.locator('.achievement-notification')).toHaveCount(0);
     expect(await conquistas(page)).toEqual(['first_mission']);

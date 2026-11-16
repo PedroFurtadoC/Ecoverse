@@ -1,4 +1,4 @@
-import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, lerSave, lerHud } from './apoio/base.js';
+import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, concluirPartida, lerSave, lerHud } from './apoio/base.js';
 import { jogosDeMentira, jogarMissao } from './apoio/jornada.js';
 import { sessaoFalsa, mockNuvem } from './apoio/nuvem.js';
 
@@ -22,7 +22,7 @@ test.describe('integridade do progresso', () => {
     await abrirCardDaMissao(page, 1);
     await expect(page.locator('#mission-cost')).toHaveText('Grátis (já completada)');
     await iniciarMissao(page);
-    await expect(page.locator('#minigame-container')).not.toHaveClass(/active/);
+    await concluirPartida(page);
     const save = await lerSave(page);
     expect(save.completed).toEqual([1]);
     expect(save.coins).toBe(10);
@@ -43,13 +43,13 @@ test.describe('integridade do progresso', () => {
     await iniciarMissao(outra, { jogar: false });
 
     await page.locator('#mg-jogar').click();
-    await expect(page.locator('#minigame-container')).not.toHaveClass(/active/);
+    await concluirPartida(page);
     await expect(page.locator('#hud-coins')).toHaveText('10');
 
     // A segunda aba recebe o save da primeira e só então termina a partida.
     await expect(outra.locator('#hud-progress-text')).toHaveText('1/8');
     await outra.locator('#mg-jogar').click();
-    await expect(outra.locator('#minigame-container')).not.toHaveClass(/active/);
+    await concluirPartida(outra);
 
     for (const aba of [page, outra]) {
       await expect(aba.locator('#hud-coins')).toHaveText('10');

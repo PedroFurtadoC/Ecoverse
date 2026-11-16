@@ -36,7 +36,7 @@ test.describe('sem internet, depois da primeira visita', () => {
 
     await abrirCardDaMissao(page, 1);
     await iniciarMissao(page);
-    await expect(page.locator('#m1-canvas')).toBeVisible();
-    await expect(page.locator('#m1-timer')).not.toHaveText('45', { timeout: 5000 });
+    await expect(page.locator('.m1-canvas')).toBeVisible();
+    await expect(page.locator('.mg-hud__item[data-hud="tempo"] dd')).not.toHaveText('45 s', { timeout: 5000 });
   });
 });

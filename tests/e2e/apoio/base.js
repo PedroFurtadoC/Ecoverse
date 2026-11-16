@@ -102,7 +102,8 @@ export async function iniciarMissao(page, { jogar = true } = {}) {
   await expect(page.locator('#mg-jogar')).toBeVisible({ timeout: 30_000 });
   if (!jogar) return;
   await page.locator('#mg-jogar').click();
-  await expect(page.locator('#mg-cena')).toBeHidden();
+  // A abertura some. Num jogo muito curto, a cena seguinte já pode ser o resultado.
+  await expect(page.locator('#mg-cena[data-cena="pronto"]')).toHaveCount(0);
 }
 
 // Sai de uma partida em andamento: o Voltar pausa, e a saída fica na pausa.
@@ -110,6 +111,17 @@ export async function sairDoJogo(page) {
   await page.locator('#mg-exit-btn').click();
   await page.locator('#mg-sair-da-partida').click();
   await expect(page.locator('#minigame-container')).not.toHaveClass(/active/);
+}
+
+// Espera a partida acabar e, se o jogo mostrar a tela de resultado do shell,
+// segue em frente por ela ("Continuar" na vitória, "Voltar ao globo" na derrota).
+export async function concluirPartida(page) {
+  const container = page.locator('#minigame-container');
+  const continuar = page.locator('#mg-resultado-continuar');
+  await expect.poll(async () => (await continuar.count()) > 0
+    || !(await container.evaluate((el) => el.classList.contains('active'))), { timeout: 15_000 }).toBe(true);
+  if (await continuar.count()) await continuar.click({ force: true });
+  await expect(container).not.toHaveClass(/active/);
 }
 
 export function estadoDoJogo(page) {

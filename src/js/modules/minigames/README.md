@@ -76,9 +76,56 @@ As missões 7 e 8 são de sobrevivência: só terminam quando a barra de vida ze
 
 Se um minigame chamar `onGameEnd` direto, sem passar pelo gamekit, aí sim precisa mandar o campo por conta própria.
 
-### Resultado depois de "Jogar novamente"
+## Tela do jogo: o que o shell entrega pronto
 
-O `success` enviado é sempre o da partida que acabou de terminar, mesmo que o jogador tenha usado o "Jogar novamente" antes. Perdeu a revanche: `success: false` e a energia volta. Ganhou a revanche: `success: true` e a missão conclui. Use `GameOverlay.continueButton(id, success, onClick)`: o rótulo ("Continuar" ou "Voltar ao Mapa") sai do resultado, então fica igual em todos os jogos feitos com o gamekit (missões 1 a 6). Os jogos 7 e 8 montam os próprios botões, Finalizar e Tentar Novamente.
+O modelo de referência é a missão 1 (`andre/modulo1.js`). Um jogo reformado segue as mesmas cinco peças.
+
+**1. Palco cheio.** No registro (`shell/registro.js`), `palcoCheio: true` faz o jogo ocupar a tela inteira abaixo da barra. A raiz do jogo usa as classes comuns:
+
+```html
+<div class="mg-jogo mN-jogo">
+  <!-- o HUD-base entra aqui -->
+  <div class="mg-jogo__area">
+    <canvas></canvas>
+  </div>
+</div>
+```
+
+**2. Canvas que se ajusta.** `this._encaixarCanvas(canvas, { proporcaoMin, proporcaoMax })` faz o canvas ocupar a área, na densidade da tela, e acompanhar rotação, janela e tela cheia. O jogo desenha em pixels de CSS e lê `this.W` e `this.H`, nunca `canvas.width` e `canvas.height`. Quando o tamanho muda, o jogo recebe `aoRedimensionar(W, H)` para refazer geometria e caches. Texto no canvas nunca abaixo de 12 px.
+
+**3. HUD-base.** `criarHud(raiz, { objetivo, itens, vidas })`, de `shell/hud.js`, é o mesmo componente em todos os jogos:
+
+```js
+this.hud = criarHud(this.raiz, {
+  objetivo: 'Faça 60 pontos antes de o tempo acabar', // a meta de vitória fica sempre na tela
+  itens: [{ id: 'tempo', rotulo: 'Tempo', valor: '45 s' }, { id: 'pontos', rotulo: 'Pontos', valor: '0' }],
+  vidas: 5,
+});
+this.hud.definir('pontos', 20);
+this.hud.progresso(20 / 60);
+this.hud.vidas(4);
+this.hud.alerta('tempo', true);                  // tempo acabando
+this.hud.anunciar('Resíduo: Garrafa PET');       // leitor de tela
+```
+
+Só entra no HUD o que tem função. Pausa, sair e tela cheia já estão na barra do shell.
+
+**4. Controles que não dependem de mira.** Alvo de toque com pelo menos 44 px e sem sobreposição. Tudo o que se faz com o dedo também se faz pelo teclado. Na missão 1, cada coletor é um `<button>` transparente por cima do desenho, o que dá toque, clique, Tab e leitor de tela de uma vez, e as teclas de 1 a 6 escolhem o coletor. O jogo expõe na raiz o que está acontecendo (`data-estado`, `data-vez`, o item da vez), e anuncia pelo HUD o item, o acerto e o erro.
+
+**5. Abertura e resultado são do shell.** O jogo não desenha tela de início nem de fim. A abertura sai do registro (`objetivo`, `comoJogar`, `demo`, `orientacao`). No fim, o jogo entrega o resultado com um resumo, e o shell mostra a tela comum:
+
+```js
+this.finishGame(venceu, pontos, {
+  titulo: 'Rio mais limpo!',
+  numeros: [['Pontos', 80], ['Acertos', '9 de 11']],
+  consequencia: '9 resíduos foram para o coletor certo e não chegaram ao igarapé.',
+  recorde: true,
+});
+```
+
+A tela de resultado junta esse resumo com o `aprendizado` do registro (o problema, a saída e os ODS). "Jogar de novo" é do shell: ele destrói o jogo e cria outro, então o jogo não precisa de código de reinício. O melhor desfecho da sessão é o que vale: quem venceu e foi pior na revanche continua com a missão concluída.
+
+Quem pediu menos movimento no sistema (`this.movimentoReduzido`) joga sem giros, tremores e piscadas. O jogo é o mesmo; só o enfeite sai.
 
 ## Pausar e sair no meio da partida
 

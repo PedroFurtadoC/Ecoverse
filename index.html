@@ -252,16 +252,27 @@
           <span class="mg-exit__label">Voltar</span>
         </button>
         <h2 class="mg-title" id="mg-title"></h2>
-        <button
-          type="button"
-          class="mg-exit mg-pausa"
-          id="mg-pause-btn"
-          aria-label="Pausar o jogo"
-          hidden
-        >
-          <span class="mg-exit__icon" aria-hidden="true">⏸</span>
-          <span class="mg-exit__label">Pausar</span>
-        </button>
+        <div class="mg-barra__acoes">
+          <button
+            type="button"
+            class="mg-exit mg-exit--icone"
+            id="mg-fullscreen-btn"
+            aria-label="Tela cheia"
+            hidden
+          >
+            <span class="mg-exit__icon" aria-hidden="true">⛶</span>
+          </button>
+          <button
+            type="button"
+            class="mg-exit"
+            id="mg-pause-btn"
+            aria-label="Pausar o jogo"
+            hidden
+          >
+            <span class="mg-exit__icon" aria-hidden="true">⏸</span>
+            <span class="mg-exit__label">Pausar</span>
+          </button>
+        </div>
       </header>
       <div class="mg-palco">
         <div class="mg-grid" id="mg-grid" tabindex="-1"></div>

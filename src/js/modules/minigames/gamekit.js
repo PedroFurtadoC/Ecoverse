@@ -53,7 +53,10 @@ export function emojiSprite(glyph, size) {
   let oc = _emojiSpriteCache.get(key);
   if (oc) return oc;
   const dim = size * 2;
-  oc = new OffscreenCanvas(dim, dim);
+  // Safari antes do 16.4 não tem OffscreenCanvas; um canvas comum serve igual.
+  oc = typeof OffscreenCanvas === 'undefined'
+    ? Object.assign(document.createElement('canvas'), { width: dim, height: dim })
+    : new OffscreenCanvas(dim, dim);
   const c = oc.getContext('2d');
   c.font          = `${size}px serif`;
   c.textAlign     = 'center';
@@ -1115,6 +1118,15 @@ export class MinigameBase {
   get pausado() { return this._pausado; }
 
   /**
+   * Quem pediu menos movimento no sistema joga sem tremores, giros e piscadas.
+   * O jogo continua o mesmo; só os efeitos de enfeite saem.
+   * @returns {boolean}
+   */
+  get movimentoReduzido() {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  /**
    * addEventListener que é removido sozinho no destroy(). Use para qualquer
    * listener fora do container do jogo (window, document), que sobreviveria
    * ao descarte do DOM do minigame.
@@ -1158,10 +1170,14 @@ export class MinigameBase {
    * não usa LivesSystem nunca marca perfeito, e isso é proposital: melhor
    * não marcar do que marcar por engano.
    *
+   * O resumo alimenta a tela de resultado do shell: título, números da
+   * partida, a consequência das escolhas do jogador e se houve recorde.
+   *
    * @param {boolean} isSuccess
    * @param {number}  score
+   * @param {{ titulo?: string, numeros?: Array<[string, string|number]>, consequencia?: string, recorde?: boolean }} [resumo]
    */
-  finishGame(isSuccess, score) {
+  finishGame(isSuccess, score, resumo = undefined) {
     const semDano = !!this.lives
       && Number.isFinite(this.lives.lives)
       && Number.isFinite(this.lives.maxLives)
@@ -1170,7 +1186,8 @@ export class MinigameBase {
     this.onGameEnd({
       success: isSuccess,
       finalScore: score,
-      perfect: isSuccess === true && semDano
+      perfect: isSuccess === true && semDano,
+      resumo
     });
   }
 }
@@ -1239,6 +1256,57 @@ export class CanvasMinigame extends MinigameBase {
     return { width: this.canvas.width, height: this.canvas.height };
   }
 
+  /**
+   * Faz o canvas ocupar a área do elemento pai, na densidade da tela, e
+   * acompanhar quando ela muda (janela, rotação do aparelho, tela cheia).
+   *
+   * O jogo desenha em pixels de CSS: this.W e this.H são o tamanho lógico,
+   * e o contexto já vem escalado. Jogo que usa este método lê this.W e
+   * this.H, nunca canvas.width e canvas.height, que estão na densidade da
+   * tela.
+   *
+   * O formato (altura ÷ largura) fica entre proporcaoMin e proporcaoMax; o
+   * que sobrar da área vira faixa em volta, com o canvas centralizado pelo
+   * CSS. Quando o tamanho muda, o jogo recebe aoRedimensionar(W, H) para
+   * refazer o que guarda em cache.
+   *
+   * @param {HTMLCanvasElement} canvasEl
+   * @param {{ proporcaoMin?: number, proporcaoMax?: number, maxDpr?: number }} [opcoes]
+   */
+  _encaixarCanvas(canvasEl, { proporcaoMin = 0, proporcaoMax = Infinity, maxDpr = 2 } = {}) {
+    this.canvas = canvasEl;
+    this.ctx    = canvasEl.getContext('2d');
+    const area  = canvasEl.parentElement;
+
+    const medir = () => {
+      const largura = Math.max(1, area.clientWidth);
+      const altura  = Math.max(1, area.clientHeight);
+      let w = largura;
+      let h = altura;
+      if (h / w > proporcaoMax) h = Math.round(w * proporcaoMax);
+      else if (h / w < proporcaoMin) w = Math.round(h / proporcaoMin);
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+      if (w === this.W && h === this.H && dpr === this._dpr) return;
+
+      this.W = w;
+      this.H = h;
+      this._dpr = dpr;
+      canvasEl.width  = Math.round(w * dpr);
+      canvasEl.height = Math.round(h * dpr);
+      canvasEl.style.width  = `${w}px`;
+      canvasEl.style.height = `${h}px`;
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.aoRedimensionar?.(w, h);
+      // Parado (antes de começar ou na pausa), ninguém redesenharia sozinho.
+      if (this._montado && this.animFrame === null) this.draw();
+    };
+
+    medir();
+    this._observadorDeTamanho?.disconnect();
+    this._observadorDeTamanho = new ResizeObserver(medir);
+    this._observadorDeTamanho.observe(area);
+  }
+
   /* ── Loop de jogo ─────────────────────────── */
 
   /**
@@ -1298,6 +1366,8 @@ export class CanvasMinigame extends MinigameBase {
   destroy() {
     super.destroy();
     this.stopLoop();
+    this._observadorDeTamanho?.disconnect();
+    this._observadorDeTamanho = null;
   }
 
   /* ── Utilitários visuais ──────────────────── */
@@ -1313,7 +1383,7 @@ export class CanvasMinigame extends MinigameBase {
     this.ctx.save();
     this.ctx.globalAlpha = alpha;
     this.ctx.fillStyle   = color;
-    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    this.ctx.fillRect(0, 0, this.W ?? this.canvas.width, this.H ?? this.canvas.height);
     this.ctx.restore();
   }
 
@@ -1327,8 +1397,8 @@ export class CanvasMinigame extends MinigameBase {
    */
   _canvasCoords(e) {
     const rect   = this.canvas.getBoundingClientRect();
-    const scaleX = this.canvas.width  / rect.width;
-    const scaleY = this.canvas.height / rect.height;
+    const scaleX = (this.W ?? this.canvas.width)  / rect.width;
+    const scaleY = (this.H ?? this.canvas.height) / rect.height;
     return {
       x: (e.clientX - rect.left) * scaleX,
       y: (e.clientY - rect.top)  * scaleY,
