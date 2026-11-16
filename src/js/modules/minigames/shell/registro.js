@@ -40,9 +40,21 @@ export const JOGOS = Object.freeze({
     titulo: 'Bacia do Congo',
     carregar: () => import('../andre/modulo2.js'),
     classe: 'Modulo2',
-    resultadoProprio: true,
-    objetivo: 'Separe os resíduos eletrônicos antes que eles toquem o solo.',
-    comoJogar: 'Toque no coletor certo: metal, eletrônico ou perigoso.',
+    palcoCheio: true,
+    orientacao: 'qualquer',
+    objetivo: 'Separe cada resíduo eletrônico antes que ele toque o solo.',
+    comoJogar: 'Toque no coletor certo: metal, eletrônico ou perigoso. No teclado, use as teclas 1, 2 e 3.',
+    demo: {
+      tipo: 'escolher',
+      item: { sprite: 'waste-smartphone' },
+      opcoes: [{ sprite: 'bin-metal' }, { sprite: 'bin-ewaste' }, { sprite: 'bin-hazard' }],
+      certa: 1
+    },
+    aprendizado: {
+      problema: 'Resíduo eletrônico tem metais valiosos e substâncias perigosas. Descartado de qualquer jeito, contamina o solo e a água.',
+      saida: 'Eletrônicos, pilhas e baterias não vão no coletor comum: voltam para o fabricante pelos pontos de entrega. É a logística reversa.',
+      ods: [12]
+    },
     carregando: ['Abrindo os contêineres…', 'Conferindo os coletores…', 'Quase lá…']
   },
   felipe_1: {
