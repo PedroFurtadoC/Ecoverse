@@ -137,7 +137,7 @@ Quem estende `MinigameBase` já herda `pause()`, `resume()` e um `destroy()` que
 |---|---|
 | `setTimeout` / `setInterval` | `this._setTimeout(...)` / `this._setInterval(...)` |
 | Prazo dentro da partida | `this.agora() + 3000`, no lugar de `Date.now() + 3000` |
-| `GameTimer`, `WaveSystem`, `EventScheduler`, `InputController` | `this.timer = this._own(new GameTimer(...))` |
+| `GameTimer`, `WaveSystem`, `EventScheduler` | `this.timer = this._own(new GameTimer(...))` |
 | Listener em `window` ou `document` | `this._listen(window, 'keydown', handler)` |
 
 Listeners em elementos dentro do `container` não precisam disso: somem junto com o DOM do jogo.
