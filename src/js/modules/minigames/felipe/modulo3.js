@@ -162,6 +162,7 @@ export class Modulo3 extends CanvasMinigame {
     this.timer.start();
     this.missions.start();
     this.events.start();
+    this.waves.start();
     this.startSpawning();
     this.gameLoop();
   }

@@ -11,12 +11,18 @@ num quadrado e grava WebP em dois tamanhos em public/assets/sprites/:
 
 Uso, na raiz do projeto (precisa de Python 3 com Pillow):
 
-    python ferramentas/gerar-sprites.py
+    python ferramentas/gerar-sprites.py              # todos
+    python ferramentas/gerar-sprites.py bin-ewaste   # só os citados
 
-Rode de novo sempre que um recorte mudar (leva alguns minutos, porque usa a
-compressão mais lenta do WebP). A saída é determinística: o mesmo
+Rode de novo sempre que um recorte mudar. Gerar todos leva alguns minutos,
+porque usa a compressão mais lenta do WebP. A saída é determinística: o mesmo
 recorte gera o mesmo arquivo.
+
+O coletor de eletrônicos (bin-ewaste) é o recorte do coletor de plástico com
+a matiz trocada para azul-petróleo. A Resolução CONAMA 275/2001 não define
+cor para resíduo eletrônico, e as dez cores dela já significam outra coisa.
 """
+import sys
 from pathlib import Path
 
 from PIL import Image
@@ -44,7 +50,8 @@ def enquadrar(imagem):
 
 
 def main():
-    recortes = sorted(ORIGEM.glob('*.png'))
+    pedidos = set(sys.argv[1:])
+    recortes = sorted(c for c in ORIGEM.glob('*.png') if not pedidos or c.stem in pedidos)
     if not recortes:
         raise SystemExit(f'Nenhum recorte em {ORIGEM}')
     total = 0

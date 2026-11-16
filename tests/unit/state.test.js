@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { GAME_CONFIG } from '../../src/js/config/data.js';
 import {
   state, saveState, loadState, resetState, applyCloudState, progressScore,
-  hasMeaningfulProgress, toCloudSnapshot, getLocalOwner, setLocalOwner, clearLocalOwner
+  hasMeaningfulProgress, toCloudSnapshot, getLocalOwner, setLocalOwner, clearLocalOwner, applySaveFromOtherTab
 } from '../../src/js/store/state.js';
 
 beforeEach(() => {
@@ -138,6 +138,14 @@ describe('junção com a nuvem', () => {
     expect(applyCloudState(linha)).toBe(false);
   });
 
+  it('conquista já obtida nunca se perde, mesmo que o outro lado não a tenha', () => {
+    state.achievements = ['coins_200', 'egg_triagem'];
+    state.coins = 210;
+    applyCloudState(nuvem({ coins: 5, achievements: ['first_pomodoro'] }));
+    expect([...state.achievements].sort()).toEqual(['coins_200', 'egg_triagem', 'first_pomodoro']);
+    expect(state.coins).toBe(210);
+  });
+
   it('a nota de progresso nunca cai quando o jogador avança', () => {
     const antes = progressScore(state);
     state.completed.push(1);
@@ -154,5 +162,38 @@ describe('junção com a nuvem', () => {
       'achievements', 'best_streak', 'coins', 'completed', 'energy', 'impact',
       'perfect_minigames', 'planted_trees', 'pomodoros_completed', 'quizzes'
     ]);
+  });
+});
+
+describe('duas abas no mesmo navegador', () => {
+  const saveDaOutraAba = (extra = {}) => JSON.stringify({
+    energy: 3, coins: 0, impact: 0, completed: [], pomodorosCompleted: 0, bestStreak: 0,
+    perfectMinigames: 0, achievements: [], plantedTrees: [], quizzes: {}, eggCompleted: false, ...extra
+  });
+
+  it('a mesma missão concluída nas duas abas conta uma vez', () => {
+    Object.assign(state, { coins: 10, completed: [1], energy: 2 });
+    const mudou = applySaveFromOtherTab(saveDaOutraAba({ coins: 10, completed: [1], energy: 2 }));
+    expect(mudou).toBe(false);
+    expect(state.completed).toEqual([1]);
+    expect(state.coins).toBe(10);
+  });
+
+  it('o que a outra aba fez entra, e o que esta fez continua', () => {
+    Object.assign(state, { coins: 15, completed: [1], pomodorosCompleted: 1 });
+    const mudou = applySaveFromOtherTab(saveDaOutraAba({ coins: 10, completed: [2], achievements: ['first_mission'], eggCompleted: true }));
+    expect(mudou).toBe(true);
+    expect([...state.completed].sort()).toEqual([1, 2]);
+    expect(state.coins).toBe(15);
+    expect(state.pomodorosCompleted).toBe(1);
+    expect(state.achievements).toEqual(['first_mission']);
+    expect(state.eggCompleted).toBe(true);
+  });
+
+  it('save ilegível da outra aba é ignorado', () => {
+    state.coins = 7;
+    expect(applySaveFromOtherTab('{quebrado')).toBe(false);
+    expect(applySaveFromOtherTab('null')).toBe(false);
+    expect(state.coins).toBe(7);
   });
 });

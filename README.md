@@ -38,7 +38,7 @@ npm run preview     # serve dist/ localmente
 - **Conta opcional com magic link** (sem senha). Quem cadastra sincroniza o progresso na nuvem e aparece no **ranking da turma** (abas Geral e Este mês).
 - **Direitos da LGPD no menu**: consentimento no cadastro, exportação dos dados em JSON e exclusão da conta, que apaga na hora tudo o que está na nuvem.
 - **Contas separadas no mesmo aparelho**: ao sair com o progresso salvo na nuvem, o navegador volta ao começo para a próxima pessoa, e o progresso de uma conta não passa para outra.
-- **Teclado**: missões, quizzes e janelas funcionam com Tab, Enter e Esc. Entre os minigames, o 5 e o 6 também; os outros ainda dependem de mouse ou toque.
+- **Teclado**: missões, quizzes e janelas funcionam com Tab, Enter e Esc. Entre os minigames, o 5 e o 6 também. O 4 tem atalhos para trocar de ferramenta (1 a 4) e para o mapa de risco (H), mas a jogada pede clique ou toque. Os outros ainda dependem de mouse ou toque.
 
 ---
 

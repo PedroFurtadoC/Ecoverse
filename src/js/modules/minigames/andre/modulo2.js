@@ -83,7 +83,7 @@ const EWASTE_DEFS = [
     id: 'battery', src: 'waste-battery',
     label: 'Bateria',           correctBin: 'hazard',
     emoji: '🔋',
-    toxicAlert: '🔴 Cádmio e lítio contaminam o solo por séculos: descarte especial!',
+    toxicAlert: '🔴 Pilhas e baterias têm metais que contaminam o solo e a água: descarte especial!',
   },
   {
     id: 'pesticide', src: 'waste-pesticide-bottle',
@@ -110,25 +110,27 @@ const EWASTE_DEFS = [
 /** @type {Array<{id:string, src:string, label:string, emoji:string, color:string, hoverColor:string}>} */
 const BIN_DEFS = [
   { id: 'metal',     src: 'bin-metal',  label: 'Metal',              emoji: '🔩', color: '#37474f', hoverColor: '#78909c' },
-  { id: 'eletronic', src: 'bin-trash',  label: 'Resíduo Eletrônico', emoji: '🪫', color: '#1a6e36', hoverColor: '#8abd9b' },
+  { id: 'eletronic', src: 'bin-ewaste', label: 'Resíduo Eletrônico', emoji: '🪫', color: '#1a6e36', hoverColor: '#8abd9b' },
   { id: 'hazard',    src: 'bin-hazard', label: 'Resíduo Perigoso',   emoji: '☣️', color: '#ffa622', hoverColor: '#ecc07e' },
 ];
 
-/* ── Fatos educativos (exibidos entre ondas) ──────────────────────────── */
 /* O jogo só começa com todos os sprites já decodificados. */
 export const MANIFESTO = {
   essenciais: imagens([...EWASTE_DEFS, ...BIN_DEFS].map((d) => d.src)),
   opcionais: [{ tipo: 'fonte', familia: 'Outfit', peso: 700 }],
 };
 
+/* ── Fatos educativos (exibidos entre ondas) ────────────────────────────
+   GEM 2024 é o Global E-waste Monitor 2024, da UNITAR e da ITU.
+   ─────────────────────────────────────────────────────────────────────── */
 const EWASTE_FACTS = [
   'Em 2022, o mundo gerou 62 milhões de toneladas de resíduos eletrônicos, um recorde (GEM 2024).',
   'Apenas 22% dos resíduos eletrônicos do mundo são reciclados formalmente (GEM 2024).',
   'Baterias descartadas no lixo comum liberam cádmio e lítio em lençóis freáticos.',
   'Placas de circuito queimadas a céu aberto liberam mercúrio e dioxinas no ar.',
   'Um smartphone tem mais de 60 elementos químicos: ouro, prata, cobalto e mais.',
-  'A Bacia do Congo absorve ilegalmente toneladas de resíduos eletrônicos da Europa e dos EUA todo ano.',
-  'Reciclar 1 tonelada de celulares recupera ~340 g de ouro, 40× mais que minério bruto.',
+  'Na África, menos de 1% dos resíduos eletrônicos gerados em 2022 foi reciclado formalmente (GEM 2024).',
+  'Em 2022, 3,3 milhões de toneladas de resíduos eletrônicos saíram de países ricos para países de renda média e baixa sem controle (GEM 2024).',
   'O chumbo de monitores antigos pode intoxicar crianças que brincam em terrenos contaminados.',
 ];
 

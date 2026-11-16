@@ -38,6 +38,7 @@ export async function mockNuvem(page, { perfis = {}, progresso = {}, ranking = [
     progresso: { ...progresso },
     ranking,
     falharLeitura,
+    falharGravacao: false,
     gravacoes: [],
     pomodoros: [],
     pedidos: []
@@ -74,6 +75,7 @@ export async function mockNuvem(page, { perfis = {}, progresso = {}, ranking = [
         return responder(rota, 200, linha ? [linha] : []);
       }
       if (metodo === 'POST') {
+        if (nuvem.falharGravacao) return responder(rota, 503, { message: 'fora do ar' });
         const linha = pedido.postDataJSON();
         nuvem.gravacoes.push(linha);
         nuvem.progresso[linha.user_id] = { ...linha, updated_at: new Date().toISOString() };

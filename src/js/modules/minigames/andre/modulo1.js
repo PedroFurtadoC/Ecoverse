@@ -742,7 +742,7 @@ export class Modulo1 extends CanvasMinigame {
         { html: `<div style="color:#d0eeff;font-size:0.88rem;">Precisão: <strong style="color:#ffd600">${accuracy}%</strong> (${this.totalThrown} arremessos)</div>` },
         { html: success
           ? `<div style="color:#7df0c8;font-size:0.82rem;">🐬 Botos e pirarucus agradecem!</div>`
-          : `<div style="color:#ff9080;font-size:0.82rem;">🏭 Manaus gera ~1.000 t/dia de resíduos sólidos.</div>` },
+          : `<div style="color:#ff9080;font-size:0.82rem;">Resíduo separado na origem não chega ao igarapé.</div>` },
       ],
       badges: [
         GameOverlay.recordBadge(isNewRecord && this.score.score > 0),

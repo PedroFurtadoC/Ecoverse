@@ -123,7 +123,9 @@ export class Modulo7 {
     if (!this.gameActive || this.pausado) return;
     const now = this.relogio.agora();
     const dt = Math.min(now - this.lastTime, 100); this.lastTime = now;
-    this.plasticFactor = Math.min(1.0, (now - this.startTime) / 60000);
+    // Os peixes perdem a cor conforme o recife adoece, ou seja, conforme o
+    // plástico escapa. Antes eles acinzentavam só com o passar do tempo.
+    this.plasticFactor = 1 - this.health / 100;
 
     this.bubbleTimer += dt;
     if (this.bubbleTimer > 800) { this.createBubble(); if (Math.random() > 0.4) this.createMarineSnow(); this.bubbleTimer = 0; }

@@ -702,7 +702,7 @@ export class Modulo6 extends CanvasMinigame {
         GameOverlay.continueButton('m6-btn-continue', success,
           () => { GameOverlay.dismiss(overlay); this.finishGame(success, this.score.score); }),
       ],
-      footer: 'O Pantanal abriga 3.500 espécies. Resíduos descartados na natureza matam animais e contaminam rios.',
+      footer: 'Resíduo deixado na natureza fere os animais e contamina os rios. O lugar dele é o coletor.',
     });
   }
 

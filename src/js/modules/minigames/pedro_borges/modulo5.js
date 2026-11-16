@@ -41,6 +41,31 @@ const TRASH_EMOJIS      = ['🧴', '🥤', '🛍️', '🍶', '🥫', '🧃', '�
 /* ═══════════════════════════════════════════════════════════
    Modulo5: "Mergulho nas Redes"
    ═══════════════════════════════════════════════════════════ */
+// Não existe emoji de dugongo, e o de golfinho ensinava o animal errado. O
+// desenho é feito uma vez e reaproveitado: corpo roliço, focinho largo virado
+// para baixo e cauda bifurcada.
+let dugongo = null;
+function spriteDoDugongo() {
+  if (dugongo) return dugongo;
+  dugongo = new OffscreenCanvas(48, 44);
+  const g = dugongo.getContext('2d');
+  g.fillStyle = '#7f8c96';
+  g.beginPath();
+  g.moveTo(10, 20); g.quadraticCurveTo(5, 19, 1, 11); g.quadraticCurveTo(3, 21, 6, 22);
+  g.quadraticCurveTo(3, 23, 1, 33); g.quadraticCurveTo(5, 25, 10, 24);
+  g.closePath(); g.fill();
+  g.fillStyle = '#9aa7b0';
+  g.beginPath(); g.ellipse(24, 22, 16, 9.5, 0, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(40, 25, 6, 6.5, 0.35, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#c3ccd2';
+  g.beginPath(); g.ellipse(25, 26.5, 12, 4, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#7f8c96';
+  g.beginPath(); g.ellipse(29, 31, 5, 2.6, 0.7, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#1f2a30';
+  g.beginPath(); g.arc(37, 20, 1.3, 0, Math.PI * 2); g.fill();
+  return dugongo;
+}
+
 export class Modulo5 extends PlatformMinigame {
   constructor(containerElement, onGameEnd, options = {}) {
     super(containerElement, onGameEnd, {
@@ -100,7 +125,7 @@ export class Modulo5 extends PlatformMinigame {
         <div class="m5-hud-g">❤️ <span id="m5-hearts">❤️❤️❤️</span></div>
         <div class="m5-hud-g">⏱️ <strong id="m5-timer">${TIMER_SECS}</strong>s</div>
         <div class="m5-hud-g">🐢 <strong id="m5-freed">0</strong>/${TOTAL_ANIMALS}</div>
-        <div class="m5-hud-g">🗑️ <strong id="m5-trash">0</strong>/${TOTAL_TRASH}</div>
+        <div class="m5-hud-g">♻️ <strong id="m5-trash">0</strong>/${TOTAL_TRASH}</div>
         <div class="m5-hud-g">Pts: <strong id="m5-score">0</strong></div>
         <div class="m5-hud-g" id="m5-best-wrap" style="${best > 0 ? '' : 'display:none'}">
           🏆 <strong id="m5-best">${best}</strong>
@@ -113,7 +138,7 @@ export class Modulo5 extends PlatformMinigame {
         <strong>← →</strong> nadar ·
         <strong>↑ / Espaço</strong> subir ·
         <strong>superfície</strong> = oxigênio ·
-        <strong>aproxime-se</strong> de 🐢🐬 para libertar · colete 🗑️ resíduos
+        <strong>aproxime-se</strong> da tartaruga ou do dugongo para libertar · colete os resíduos
       </p>
     </div>`;
 
@@ -577,7 +602,7 @@ export class Modulo5 extends PlatformMinigame {
       this.score.add(100);
       this.particles.spawnRadial(sx, a.y, a.type === 'turtle' ? '#2ecc71' : '#3498db', 10, 2, 5);
       this.particles.spawnFloat(sx, a.y - 28,
-        `${a.type === 'turtle' ? '🐢' : '🐬'} Livre! +100`, '#ffd600', 16);
+        `${a.type === 'turtle' ? 'Tartaruga livre' : 'Dugongo livre'}! +100`, '#ffd600', 16);
       this.hud.setText('freed', this.freedCount);
       if (this.freedCount >= TOTAL_ANIMALS)
         this._setTimeout(() => this._endWithResult(true, 'win'), 700);
@@ -772,7 +797,7 @@ export class Modulo5 extends PlatformMinigame {
       ctx.globalAlpha = Math.min(1, (280 - this._frame) / 60);
       ctx.fillStyle = '#7dd3fc'; ctx.font = `${Math.round(W * 0.018)}px sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-      ctx.fillText('🐢🐬 aproxime-se para libertar · 🗑️ colete resíduos · 🦈🪼 fuja dos inimigos!', W / 2, H - 4);
+      ctx.fillText('Chegue perto dos animais presos para libertar · colete os resíduos · fuja de tubarões e águas-vivas', W / 2, H - 4);
       ctx.restore();
     }
 
@@ -876,7 +901,7 @@ export class Modulo5 extends PlatformMinigame {
   _drawAnimals(ctx) {
     const t  = this._frame;
     const spTurtle = emojiSprite('🐢', 22);
-    const spDugong = emojiSprite('🐬', 22);
+    const spDugong = spriteDoDugongo();
     ctx.save();
     // Halos: todos num único path → 1 fill() em vez de 8 fillRect()
     ctx.fillStyle = '#fbbf24'; ctx.globalAlpha = 0.30;
@@ -1102,7 +1127,7 @@ export class Modulo5 extends PlatformMinigame {
         GameOverlay.continueButton('m5-btn-continue', success,
           () => { GameOverlay.dismiss(overlay); this.finishGame(success, this.score.score); }),
       ],
-      footer: 'Canal de Moçambique · +640 mil ton. de redes-fantasma no oceano por ano',
+      footer: 'Equipamento de pesca perdido ou abandonado continua prendendo animais por meses e até anos (FAO e UNEP, 2009).',
     });
   }
 

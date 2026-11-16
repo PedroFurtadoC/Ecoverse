@@ -89,6 +89,32 @@ export function loadState() {
   } catch (e) { /* start fresh */ }
 }
 
+// Junta ao estado desta aba o save que outra aba acabou de gravar, com as
+// mesmas regras da nuvem: une missões e conquistas e fica com o maior valor
+// de cada contador. Sem isso, a aba que gravasse por último apagava o que a
+// outra tinha feito. Devolve true se algo mudou aqui.
+export function applySaveFromOtherTab(json) {
+  let outro;
+  try { outro = JSON.parse(json); } catch (e) { return false; }
+  if (!outro || typeof outro !== 'object') return false;
+
+  const mudou = applyCloudState({
+    energy: outro.energy,
+    coins: outro.coins,
+    impact: outro.impact,
+    completed: outro.completed,
+    achievements: outro.achievements,
+    planted_trees: outro.plantedTrees,
+    pomodoros_completed: outro.pomodorosCompleted,
+    best_streak: outro.bestStreak,
+    perfect_minigames: outro.perfectMinigames,
+    quizzes: outro.quizzes
+  });
+  const achouEgg = outro.eggCompleted === true && !state.eggCompleted;
+  if (achouEgg) state.eggCompleted = true;
+  return mudou || achouEgg;
+}
+
 // Formato do progresso na tabela `progress` do Supabase (snake_case). É o que
 // o sync envia e o que entra no pacote de exportação LGPD, então os dois
 // saem daqui para não divergirem.

@@ -12,9 +12,9 @@
 
 Se precisar de algo que não existe (encosta, nascente, indicador de chuva etc.), me avisa.
 
-## Missão 4: Manguezais de Bornéu sufocados (`modulo4.js`)
+## Missão 4: Fogo e resíduos nas florestas de Bornéu (`modulo4.js`)
 
-**Contexto:** os manguezais filtram poluição costeira e absorvem cerca de 4× mais carbono que florestas terrestres por hectare. Em Bornéu, a indústria de óleo de palma e o descarte urbano descontrolado os sufocam com plástico e efluentes.
+**Contexto:** o orangotango-de-bornéu está criticamente ameaçado, e os incêndios nas florestas de turfa estão entre as causas (Lista Vermelha da IUCN, 2016). No jogo, o resíduo largado na mata serve de combustível: a célula com resíduo pega fogo mais fácil e ajuda a espalhar. O jogador apaga os focos, recolhe os resíduos e resgata os orangotangos. Até outubro de 2026 o card desta missão falava de manguezais sufocados por plástico, e o jogo nunca tratou disso.
 
 **Sprites disponíveis em `public/assets/sprites/` (recortes de origem em `design/sprites-recortados/`):**
 - `waste-plastic-pet`, `waste-microplastic`, `waste-pesticide-bottle`

@@ -76,7 +76,9 @@ test.describe('com conta', () => {
     const gravado = nuvem.gravacoes.at(-1);
     expect(gravado.user_id).toBe(sessao.id);
     expect([...gravado.completed].sort()).toEqual([1, 2, 3]);
-    expect([...gravado.achievements].sort()).toEqual(['first_mission', 'missions_3']);
+    // As conquistas dos dois lados se juntam, e a de moedas, que o progresso
+    // sem conta já merecia, entra na hora.
+    expect([...gravado.achievements].sort()).toEqual(['coins_50', 'first_mission', 'missions_3']);
     expect(gravado.coins).toBe(60);
   });
 
@@ -139,7 +141,7 @@ test.describe('com conta', () => {
   test('depois de uma leitura boa, a jogada sobe uma vez, na linha da própria conta', async ({ page }) => {
     const sessao = sessaoFalsa();
     const nuvem = await mockNuvem(page, {
-      progresso: { [sessao.id]: linhaDaNuvem(sessao.id, { coins: 20, completed: [1], energy: 5 }) }
+      progresso: { [sessao.id]: linhaDaNuvem(sessao.id, { coins: 20, completed: [1], energy: 5, achievements: ['first_mission'] }) }
     });
 
     await abrirSite(page, { extras: { [sessao.chave]: sessao.valor } });

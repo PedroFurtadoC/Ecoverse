@@ -51,10 +51,12 @@ const MISSIONS = [
   },
   {
     id: 2, title: 'Resíduos eletrônicos na África Central',
-    // Global E-waste Monitor 2024 (UNU/ITU): o mundo gerou 62 milhões de
-    // toneladas de resíduos eletrônicos em 2022, e só 22% foram reciclados
-    // formalmente; parte é exportada ilegalmente para países da África Central.
-    desc: 'Contêineres de eletrônicos descartados da Europa e da Ásia chegam à Bacia do Congo e contaminam o solo com mercúrio e chumbo. Separe o que tem valor reciclável do que exige descarte especial.',
+    // Global E-waste Monitor 2024 (UNITAR/ITU): o mundo gerou 62 milhões de
+    // toneladas de resíduos eletrônicos em 2022 e só 22,3% tiveram coleta e
+    // reciclagem formais documentadas; na África, menos de 1%. Cerca de 3,3
+    // milhões de toneladas saíram de países de renda alta para países de renda
+    // média e baixa por vias sem controle.
+    desc: 'O mundo gerou 62 milhões de toneladas de resíduos eletrônicos em 2022, e a África reciclou formalmente menos de 1% do que gerou. Esses aparelhos têm metais valiosos e substâncias como mercúrio e chumbo. Separe o que tem valor reciclável do que exige descarte especial.',
     location: 'República Dem. do Congo',
     photo: 'assets/photo-congo-kivu.jpg',
     photoAlt: 'Rio sinuoso atravessando a floresta tropical no Kivu do Norte, na República Democrática do Congo',
@@ -90,11 +92,13 @@ const MISSIONS = [
     prereqId: 2, minigame: 'felipe_1'
   },
   {
-    id: 4, title: 'Manguezais de Bornéu sufocados',
-    // WWF Indonesia / UNEP Mangrove Forest Outlook: manguezais filtram
-    // poluição costeira, mas estão entre os ecossistemas mais ameaçados
-    // por plástico urbano e efluentes da indústria de óleo de palma.
-    desc: 'Os manguezais de Bornéu filtram poluentes e protegem a costa, mas estão sufocados por plástico vindo da indústria de óleo de palma. Identifique a cadeia de descarte e proteja os mangues.',
+    id: 4, title: 'Fogo e resíduos nas florestas de Bornéu',
+    // Lista Vermelha da IUCN (Ancrenaz et al., 2016): o orangotango-de-bornéu
+    // (Pongo pygmaeus) está criticamente ameaçado, e os incêndios recorrentes,
+    // sobretudo nas florestas de turfa, estão entre as causas do declínio.
+    // UNEP, Global Waste Management Outlook 2024: a queima de resíduos a céu
+    // aberto está entre as práticas que o relatório pede para eliminar.
+    desc: 'O orangotango-de-bornéu está criticamente ameaçado, e os incêndios nas florestas de turfa estão entre as causas. Resíduo largado na mata alimenta o fogo. Apague os focos, recolha os resíduos e resgate os orangotangos.',
     location: 'Bornéu, Indonésia',
     photo: 'assets/photo-borneo-mentawir.jpg',
     photoAlt: 'Pescador numa canoa entre os manguezais de Mentawir, em Kalimantan Oriental, Bornéu',
@@ -155,7 +159,7 @@ const MISSIONS = [
     // AIMS (Australian Institute of Marine Science): cerca de 50% da
     // cobertura de coral foi perdida nas últimas três décadas; microplástico
     // de cidades costeiras se infiltra nos pólipos e bloqueia o crescimento.
-    desc: 'Microplásticos vindos de cidades costeiras entram nos pólipos de coral e travam o crescimento do recife. Distinga partícula de plâncton real e proteja o que sobrou.',
+    desc: 'Microplásticos vindos de cidades costeiras entram nos pólipos de coral e travam o crescimento do recife. Recolha o plástico que passa pelo recife, sem tocar nos peixes.',
     location: 'Queensland, Austrália',
     photo: 'assets/photo-grande-barreira-flynn.jpg',
     photoAlt: 'Corais de várias espécies no recife Flynn, na Grande Barreira, perto de Cairns',
@@ -172,9 +176,11 @@ const MISSIONS = [
   },
   {
     id: 8, title: 'Trilhas e mineração nos Andes',
-    // ICIMOD e estudos de turismo de altitude: trilhas como Inca e Huayna
-    // Picchu acumulam toneladas de resíduos por temporada; mineração na
-    // cordilheira deixa rejeitos que contaminam nascentes do rio Amazonas.
+    // A gestão dos resíduos de Machu Picchu é documentada pelo programa da
+    // Municipalidad de Machupicchu com Inkaterra e AJE, base da certificação
+    // de carbono neutro do santuário. A frase sobre rejeitos de mineração nas
+    // nascentes ainda não tem fonte anotada: está na lista de revisão de
+    // conteúdo.
     desc: 'Trilhas turísticas acumulam resíduos, e a mineração deixa rejeitos que contaminam as nascentes do rio Amazonas. Separe o que os turistas deixam pelo caminho antes que se acumule na neve.',
     location: 'Andes, Peru',
     photo: 'assets/photo-andes-machu-picchu.jpg',

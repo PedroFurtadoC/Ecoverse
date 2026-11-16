@@ -1,6 +1,6 @@
 import '../css/main.css';
-import { MISSIONS, TIPS, ASSET_LIST, GLOBE_TEXTURE, GLOBE_TEXTURE_CREDIT, POMODORO_CONFIG, TEAM } from './config/data.js';
-import { state, saveState, loadState, resetState, getLocalOwner, setLocalOwner, clearLocalOwner, applyCloudState, hasMeaningfulProgress, progressScore, toCloudSnapshot } from './store/state.js';
+import { GAME_CONFIG, MISSIONS, TIPS, ASSET_LIST, GLOBE_TEXTURE, GLOBE_TEXTURE_CREDIT, POMODORO_CONFIG, TEAM } from './config/data.js';
+import { state, saveState, loadState, resetState, getLocalOwner, setLocalOwner, clearLocalOwner, applyCloudState, applySaveFromOtherTab, hasMeaningfulProgress, progressScore, toCloudSnapshot } from './store/state.js';
 import { on, EVENTS } from './store/events.js';
 import { Pomodoro } from './modules/pomodoro.js';
 import { MiniGames } from './modules/minigames.js';
@@ -645,7 +645,13 @@ if (btnStartMission) {
 
     if (m.minigame) {
       MiniGames.open(m.minigame, (success, perfect) => {
-        if (isPractice) {
+        // A missão pode ter sido concluída enquanto a partida rolava, em outra
+        // aba ou em outro aparelho. Aí esta partida vale como revisita e a
+        // recompensa não é paga de novo. A energia segue a do save que chegou,
+        // sem devolução: devolver aqui deixaria abrir várias abas para ganhar
+        // energia.
+        const concluidaNoCaminho = willCharge && state.completed.includes(m.id);
+        if (isPractice || concluidaNoCaminho) {
           // Treino (replay ou dev mode): nada de moeda, impacto ou missão nova.
           if (success) {
             // Desempenho perfeito é a única coisa que conta na revisita, porque
@@ -685,6 +691,8 @@ function creditaPartidaPerfeita() {
 }
 
 function completeMission(mission, perfect) {
+  // Uma missão só paga uma vez, não importa por onde a chamada chegue.
+  if (state.completed.includes(mission.id)) return;
   state.coins += mission.rewardCoins;
   state.impact += mission.impactCO2;
   state.completed.push(mission.id);
@@ -749,6 +757,8 @@ function addReward(energy, coins) {
   state.energy += energy;
   state.coins += coins;
   persist(); updateHUD();
+  // Moeda de quiz também pode fechar uma conquista.
+  checkAchievements();
 }
 
 // Centraliza saveState + sync na nuvem. Antes vários caminhos chamavam
@@ -947,7 +957,15 @@ function refreshProgressView() {
   saveState();
   syncHUDImmediate();
   refreshGlobeMarkers();
+  // O progresso que chegou de fora pode ter fechado uma conquista.
+  checkAchievements();
 }
+
+// Outra aba deste navegador gravou o save: junta em vez de sobrescrever.
+window.addEventListener('storage', (e) => {
+  if (e.key !== GAME_CONFIG.storageKey || !e.newValue) return;
+  if (applySaveFromOtherTab(e.newValue)) refreshProgressView();
+});
 
 // Deixa o navegador como numa primeira visita e sem dono, para a próxima
 // pessoa que usar o aparelho. Só é chamado depois de sair da conta com o
@@ -971,6 +989,8 @@ async function startGame() {
   Pomodoro.init();
   syncHUDImmediate();
   resizeCanvas();
+  // Save antigo pode ter progresso que já vale uma conquista ainda não dada.
+  checkAchievements();
 
   // Boot bloqueante: aguarda Auth + reconciliação ANTES de mostrar o globo
   // com dados desatualizados. Timeout de 4s garante que rede ruim não
@@ -1009,6 +1029,7 @@ function handleRealtimeProgress(cloudState) {
   saveState();
   updateHUD();
   refreshGlobeMarkers();
+  checkAchievements();
   showToast('Progresso atualizado em outro dispositivo', 'reward');
 }
 

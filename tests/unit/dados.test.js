@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   GAME_CONFIG, POMODORO_CONFIG, MISSIONS, ACHIEVEMENTS, QUIZ_ODS_DATA, TIPS, TEAM
 } from '../../src/js/config/data.js';
+import * as Conquistas from '../../src/js/modules/achievements.js';
 
 const estadoInicial = () => ({
   energy: GAME_CONFIG.initialEnergy, coins: 0, impact: 0, completed: [],
@@ -105,6 +106,31 @@ describe('conquistas', () => {
     expect(liberadaEm.impact_10).toBe('missão 7');
     expect(liberadaEm.pomo_25).toBe('pomodoro 25');
     expect(liberadaEm.egg_triagem).toBe('triagem escondida');
+  });
+});
+
+describe('verificação das conquistas', () => {
+  it('libera cada conquista uma vez só', () => {
+    Conquistas.init([]);
+    const s = { ...estadoInicial(), pomodorosCompleted: 1 };
+    expect(Conquistas.check(s).map((a) => a.id)).toEqual(['first_pomodoro']);
+    expect(Conquistas.check(s)).toEqual([]);
+    expect(Conquistas.getUnlocked()).toEqual(['first_pomodoro']);
+  });
+
+  it('estado quebrado aparece no console e não trava as outras conquistas', () => {
+    Conquistas.init([]);
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      // Sem a lista de missões, as conquistas de missão quebram ao ler o tamanho dela.
+      const s = { ...estadoInicial(), completed: undefined, coins: 60, pomodorosCompleted: 1 };
+      const liberadas = Conquistas.check(s).map((a) => a.id);
+      expect(liberadas).toEqual(['first_pomodoro', 'coins_50']);
+      expect(erro).toHaveBeenCalledTimes(4);
+      expect(erro.mock.calls[0][0]).toContain('first_mission');
+    } finally {
+      erro.mockRestore();
+    }
   });
 });
 
