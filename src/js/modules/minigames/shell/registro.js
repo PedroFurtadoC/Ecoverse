@@ -110,9 +110,19 @@ export const JOGOS = Object.freeze({
     titulo: 'Pantanal',
     carregar: () => import('../pedro_borges/modulo6.js'),
     classe: 'Modulo6',
-    resultadoProprio: true,
-    objetivo: 'Recolha os resíduos de cada fase sem cair na água nem tocar no fogo.',
-    comoJogar: 'Pule entre os troncos e as pedras.',
+    palcoCheio: true,
+    orientacao: 'paisagem',
+    objetivo: 'Recolha todos os resíduos dos 5 trechos sem encostar no fogo.',
+    comoJogar: 'Ande com as setas ou A e D e pule com Espaço, W ou seta para cima. No celular, use os botões da tela.',
+    demo: {
+      tipo: 'teclas',
+      comandos: [['← →', 'andar'], ['Espaço', 'pular']]
+    },
+    aprendizado: {
+      problema: 'Em 2020, cerca de 30% do Pantanal queimou (MapBiomas). Resíduo deixado na natureza fere os animais e contamina os rios.',
+      saida: 'Embalagem vazia de agrotóxico não se queima nem se enterra: volta para o posto de recebimento. É a logística reversa, prevista em lei.',
+      ods: [15, 12]
+    },
     carregando: ['Chegando ao Pantanal…', 'Acordando a lontra…', 'Quase lá…']
   },
   thiago_1: {
