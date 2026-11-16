@@ -305,15 +305,19 @@ async function renderLeaderboard() {
     }
 
     const me = Auth.getUser()?.id;
+    // O banco marca a linha de quem está logado (campo eu). A função antiga
+    // do ranking mandava o id de cada conta, e os dois formatos são aceitos.
+    const souEu = (r) => r.eu === true || (me !== undefined && r.user_id === me);
+    const numero = (valor) => Number(valor) || 0;
     body.innerHTML = `
       <ol class="lb-list">
         ${rows.map((r, i) => `
-          <li class="lb-row${r.user_id === me ? ' lb-row--me' : ''}">
+          <li class="lb-row${souEu(r) ? ' lb-row--me' : ''}">
             <span class="lb-rank">${i + 1}</span>
             <span class="lb-name">${escapeHtml(r.display_name || 'Sem nome')}</span>
-            <span class="lb-stat" title="Moedas">🪙 ${r.coins ?? 0}</span>
-            <span class="lb-stat" title="Missões">🌍 ${r.missions_count ?? 0}</span>
-            <span class="lb-stat" title="Pomodoros">🍅 ${r.pomodoros_completed ?? 0}</span>
+            <span class="lb-stat" title="Moedas">🪙 ${numero(r.coins)}</span>
+            <span class="lb-stat" title="Missões">🌍 ${numero(r.missions_count)}</span>
+            <span class="lb-stat" title="Pomodoros">🍅 ${numero(r.pomodoros_completed)}</span>
           </li>
         `).join('')}
       </ol>

@@ -219,3 +219,15 @@ Usar um subdomínio em vez do apex é escolha deliberada: isola a reputação de
 6. Preencha o remetente com o endereço do subdomínio verificado.
 
 Depois de qualquer alteração no arquivo [`email-magic-link.html`](./email-magic-link.html), o conteúdo precisa ser colado de novo nos dois templates do painel, conforme a seção 8. O Supabase guarda uma cópia do HTML, não lê o arquivo do repositório.
+
+## 11. Migrações propostas, ainda não aplicadas
+
+A pasta [`migracoes/`](./migracoes/) guarda mudanças de banco escritas e testadas num Postgres local, mas que ainda **não rodaram em produção**. Cada arquivo explica no cabeçalho o que muda, por quê e como desfazer. Aplicar é decisão de quem responde pelo projeto: cole o arquivo no SQL Editor, na ordem dos números.
+
+| Arquivo | O que faz |
+|---|---|
+| `01-perfis-so-do-dono.sql` | O perfil de cada conta passa a ser lido só por ela. Hoje qualquer visitante lista todos os apelidos. |
+| `02-ranking-sem-id.sql` | O ranking deixa de devolver o id das contas e passa a marcar a linha de quem está logado. |
+| `03-limites-do-progresso.sql` | O banco recusa progresso impossível (moedas acima do teto, missão que não existe, conquista inventada). Traz uma consulta de conferência para rodar antes. |
+
+O site já funciona com o banco de antes e com o de depois de cada uma, então elas podem entrar em qualquer momento em relação ao deploy do código.

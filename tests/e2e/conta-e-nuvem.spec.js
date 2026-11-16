@@ -39,6 +39,26 @@ test.describe('sem conta', () => {
   });
 });
 
+test.describe('ranking de quem está logado', () => {
+  for (const formato of ['com o id das contas (banco de hoje)', 'com a marca do banco (depois da migração)']) {
+    test(`a linha da própria conta fica destacada, ${formato}`, async ({ page }) => {
+      const sessao = sessaoFalsa();
+      const comId = formato.startsWith('com o id');
+      const linha = (id, nome, moedas) => ({
+        display_name: nome, coins: moedas, impact: 1, pomodoros_completed: 2, missions_count: 1, last_active: '2026-11-01T12:00:00Z',
+        ...(comId ? { user_id: id } : { eu: id === sessao.id })
+      });
+      await mockNuvem(page, { ranking: [linha('outra-conta', 'Eco-explorador-B2C3', 90), linha(sessao.id, 'Eco-explorador-A4F8', 40)] });
+      await abrirSite(page, { extras: { [sessao.chave]: sessao.valor } });
+      await abrirMenu(page);
+      await page.locator('[data-menu-action="leaderboard"]').click();
+      await expect(page.locator('.lb-row')).toHaveCount(2);
+      await expect(page.locator('.lb-row--me')).toHaveCount(1);
+      await expect(page.locator('.lb-row--me .lb-name')).toHaveText('Eco-explorador-A4F8');
+    });
+  }
+});
+
 test.describe('com conta', () => {
   test('progresso que só existe na nuvem aparece ao abrir', async ({ page }) => {
     const sessao = sessaoFalsa();
