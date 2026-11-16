@@ -12,7 +12,6 @@
 //   palcoCheio                  o jogo ocupa o palco inteiro e se ajusta sozinho
 //   aprendizado                 o que fica da missão: problema, saída e ODS
 //   carregando                  mensagens da barra de carregamento
-//   resultadoProprio            jogo que ainda mostra a própria tela de fim
 
 export const JOGOS = Object.freeze({
   andre_1: {

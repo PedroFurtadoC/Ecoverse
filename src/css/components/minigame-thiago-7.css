@@ -1,7 +1,4 @@
-/* Missão 7: Grande Barreira de Coral (thiago/modulo7.js). Classes com prefixo .m7-
-   O CSS da missão 8 redeclara classes .thiago-7-*, por isso este jogo usa
-   outro prefixo. Este arquivo também é importado pela missão 8: nada aqui
-   pode valer fora de .m7-. */
+/* Missão 7: Grande Barreira de Coral (thiago/modulo7.js). Classes com prefixo .m7- */
 
 .m7-jogo {
   --saude: 1;

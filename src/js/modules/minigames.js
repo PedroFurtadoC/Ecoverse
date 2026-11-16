@@ -158,12 +158,6 @@ function terminar(s, resultado) {
     pontos: Math.max(s.melhor.pontos, pontos)
   };
 
-  // Jogo que ainda mostra a própria tela de fim já passou por ela.
-  if (s.jogo.resultadoProprio) {
-    fechar(s, s.melhor);
-    return;
-  }
-
   // A partida acabou: o jogo para, e a última imagem dele fica de fundo.
   destruirInstancia(s);
   palco.mostrarBotaoDePausa(false);

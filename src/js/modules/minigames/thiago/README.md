@@ -8,7 +8,7 @@
 
 **Como funciona:** plástico e peixes atravessam o recife em direção aos corais durante 60 segundos. Tocar no plástico recolhe; plástico que chega aos corais tira 7% de saúde, e tocar num peixe tira 10% e quebra o combo. Peixe que passa não custa nada. Vence quem chega ao fim do tempo com os corais vivos; partida perfeita é não deixar nenhum plástico passar nem tocar em peixe. A dificuldade sobe com o tempo de partida. Deitado, o fluxo corre para a direita; de pé, desce. No teclado, as setas (ou A e D) passam o foco pelos itens, do mais perto dos corais para o mais longe, e Enter ou Espaço recolhe.
 
-As classes usam o prefixo `.m7-`, porque o CSS da missão 8 redeclara classes `.thiago-7-*`.
+As classes usam o prefixo `.m7-`.
 
 **Sprites usados (`public/assets/sprites/`, recortes em `design/sprites-recortados/`):**
 - `waste-plastic-pet`, `waste-plastic-bag`, `waste-microplastic`, `waste-styrofoam`

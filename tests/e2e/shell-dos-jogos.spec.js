@@ -204,7 +204,7 @@ test.describe('partida: início, pausa e saída', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
     await expect(cena(page)).toHaveAttribute('data-cena', 'pausa');
-    const tempo = await page.locator('#t8-time').textContent();
+    const tempo = await page.locator('.m8-jogo .mg-hud__item[data-hud="tempo"] dd').textContent();
 
     await page.waitForTimeout(3000);
     await page.evaluate(() => {
@@ -212,7 +212,7 @@ test.describe('partida: início, pausa e saída', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
     await expect(cena(page)).toHaveAttribute('data-cena', 'pausa');
-    expect(await page.locator('#t8-time').textContent()).toBe(tempo);
+    expect(await page.locator('.m8-jogo .mg-hud__item[data-hud="tempo"] dd').textContent()).toBe(tempo);
 
     await page.locator('#mg-continuar').click();
     await expect(cena(page)).toBeHidden();

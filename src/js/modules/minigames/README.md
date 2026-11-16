@@ -72,9 +72,7 @@ O resultado que o jogo entrega em `onGameEnd`:
 
 Quem estende `MinigameBase` não precisa calcular o `perfect`: o `finishGame` do gamekit já preenche sozinho, marcando true quando o jogador vence sem perder nenhuma vida. O critério sai do `LivesSystem` do próprio jogo, então cada minigame define a exigência pela dificuldade que já escolheu. Jogo que não usa `LivesSystem` nunca marca perfeito, o que é proposital: melhor não marcar do que marcar por engano.
 
-As missões 7 e 8 são de sobrevivência: só terminam quando a barra de vida zera, então nunca reportam partida perfeita. Não é esquecimento, é o formato delas. As outras seis e a triagem relâmpago cobrem essas conquistas de sobra.
-
-Se um minigame chamar `onGameEnd` direto, sem passar pelo gamekit, aí sim precisa mandar o campo por conta própria.
+Minigame que chama `onGameEnd` direto, sem passar pelo gamekit, manda o campo por conta própria. É o caso das missões 7 e 8: na 7, a partida perfeita é vencer sem deixar plástico chegar aos corais e sem tocar em peixe; na 8, é vencer sem errar nenhum coletor.
 
 ## Tela do jogo: o que o shell entrega pronto
 
@@ -157,9 +155,9 @@ Pra que os 8 minigames tenham coerência entre si:
 ## Boas práticas
 
 - CSS em arquivo próprio: `src/css/components/minigame-<pasta>-<n>.css`, importado no próprio arquivo do jogo. Assim o estilo desce junto com o código, só quando a missão abre. Nada de `<style>` dentro do `innerHTML`: ele é reinserido e reprocessado a cada partida.
-- Classes e ids com um prefixo único do módulo, para não colidir entre jogos. Os módulos atuais usam `.m1-` a `.m6-`, `.thiago-7-`/`.thiago-8-`/`.t8-` e `.demo-tri__`. Exceção conhecida: o `minigame-thiago-8.css` também declara `.thiago-7-bag` e `.thiago-7-jug`.
+- Classes e ids com um prefixo único do módulo, para não colidir entre jogos. Os oito jogos usam `.m1-` a `.m8-`, a triagem usa `.demo-tri__` e o EcoLab, `.eco-`.
 - Sem `window.<algo>` global. Use propriedades da classe ou `let`/`const` locais.
-- Pointer events (`pointerdown`/`move`/`up`) cobrem mouse e touch, então não use `mouse*`/`touch*` separados em código novo. Os módulos 1 a 4 ainda usam os dois separados.
+- Pointer events (`pointerdown`/`move`/`up`) ou botões de verdade cobrem mouse e toque: não use `mouse*` e `touch*` separados. Trate `pointercancel`, para nenhum controle ficar preso.
 - Touch targets ≥ 44×44 px.
 - Respeite `prefers-reduced-motion: reduce` nas animações.
 
