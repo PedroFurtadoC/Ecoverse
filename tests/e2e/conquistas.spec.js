@@ -66,7 +66,7 @@ test.describe('conquistas', () => {
     await fecharPomodoro(page);
 
     await jogarTriagemPerfeita(page);
-    await page.clock.fastForward(3000);
+    await page.locator('#mg-resultado-continuar').click({ force: true });
     await expect(page.locator('#minigame-container')).not.toHaveClass(/active/);
     await anotar('triagem escondida');
 

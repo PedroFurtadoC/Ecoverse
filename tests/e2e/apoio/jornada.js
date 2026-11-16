@@ -73,23 +73,32 @@ export async function fecharPomodoro(page) {
   await expect(page.locator('#modal-pomodoro')).not.toHaveClass(/active/);
 }
 
-const COLETOR_DA_TRIAGEM = {
-  Jornal: 'paper', Papelão: 'paper', 'Garrafa PET': 'plastic', 'Sacola plástica': 'plastic',
-  Lata: 'metal', Prego: 'metal', 'Pote de vidro': 'glass', 'Casca de banana': 'organic',
-  'Caroço de maçã': 'organic', 'Borra de café': 'organic', 'Casca de ovo': 'organic',
-  Blíster: 'trash', Esponja: 'trash'
+export const COLETOR_DA_TRIAGEM = {
+  'waste-paper-newspaper': 'paper', 'waste-cardboard': 'paper', 'waste-plastic-pet': 'plastic',
+  'waste-plastic-bag': 'plastic', 'waste-metal-can': 'metal', 'waste-nail': 'metal',
+  'waste-glass-jar': 'glass', 'waste-banana-peel': 'organic', 'waste-apple-core': 'organic',
+  'waste-coffee-grounds': 'organic', 'waste-eggshell': 'organic', 'waste-blister': 'trash',
+  'waste-sponge': 'trash'
 };
 
-// Joga a triagem escondida de verdade, acertando os oito resíduos.
-export async function jogarTriagemPerfeita(page) {
+// Joga a triagem escondida de verdade, do "eco" à tela de resultado.
+// acertos diz quantas das oito rodadas saem certas; as outras, erradas.
+export async function jogarTriagem(page, { acertos = 8, teclado = false } = {}) {
+  const ORDEM = ['paper', 'plastic', 'metal', 'glass', 'organic', 'trash'];
+  const jogo = page.locator('.demo-tri');
   await page.keyboard.type('eco');
   await page.locator('#mg-jogar').click();
   for (let rodada = 1; rodada <= 8; rodada++) {
-    const nome = (await page.locator('#demo-item-name').textContent()).trim();
-    expect(COLETOR_DA_TRIAGEM[nome], `resíduo sem coletor no teste: ${nome}`).toBeTruthy();
-    await page.locator(`.demo-tri__bin[data-categoria="${COLETOR_DA_TRIAGEM[nome]}"]`).click();
-    await expect(page.locator('#demo-score')).toHaveText(`${rodada}/8`);
-    if (rodada < 8) await expect(page.locator('#demo-item-name')).not.toHaveText(nome);
+    await expect(jogo).toHaveAttribute('data-rodada', String(rodada));
+    await expect(jogo).toHaveAttribute('data-estado', 'escolhendo');
+    const certo = COLETOR_DA_TRIAGEM[await jogo.getAttribute('data-residuo')];
+    expect(certo, 'resíduo sem coletor no teste').toBeTruthy();
+    const alvo = rodada <= acertos ? certo : (certo === 'paper' ? 'plastic' : 'paper');
+    if (teclado) await page.keyboard.press(String(ORDEM.indexOf(alvo) + 1));
+    else await page.locator(`.demo-tri__coletor[data-coletor="${alvo}"]`).click();
+    await expect(jogo).toHaveAttribute('data-estado', /resposta|fim/);
   }
-  await expect(page.locator('.demo-tri__result')).toContainText('Triagem perfeita!');
+  await expect(page.locator('#mg-cena[data-cena="resultado"]')).toBeVisible();
 }
+
+export const jogarTriagemPerfeita = (page) => jogarTriagem(page, { acertos: 8 });

@@ -1,4 +1,5 @@
 import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, sairDoJogo, lerSave } from './apoio/base.js';
+import { jogarTriagem } from './apoio/jornada.js';
 
 const SPRITES = '**/assets/sprites/**';
 const cena = (page) => page.locator('#mg-cena');
@@ -233,33 +234,42 @@ test.describe('partida: início, pausa e saída', () => {
   });
 
   test('a triagem escondida vai até o fim e entrega a conquista secreta', async ({ page }) => {
-    const COLETOR = {
-      Jornal: 'paper', Papelão: 'paper', 'Garrafa PET': 'plastic', 'Sacola plástica': 'plastic',
-      Lata: 'metal', Prego: 'metal', 'Pote de vidro': 'glass', 'Casca de banana': 'organic',
-      'Caroço de maçã': 'organic', 'Borra de café': 'organic', 'Casca de ovo': 'organic',
-      Blíster: 'trash', Esponja: 'trash'
-    };
     await abrirSite(page);
-    await page.keyboard.type('eco');
-    await page.locator('#mg-jogar').click();
+    await jogarTriagem(page, { acertos: 8 });
 
-    for (let rodada = 1; rodada <= 8; rodada++) {
-      const nome = (await page.locator('#demo-item-name').textContent()).trim();
-      expect(COLETOR[nome], `resíduo sem coletor no teste: ${nome}`).toBeTruthy();
-      await page.locator(`.demo-tri__bin[data-categoria="${COLETOR[nome]}"]`).click();
-      await expect(page.locator('#demo-score')).toHaveText(`${rodada}/8`);
-      if (rodada < 8) await expect(page.locator('#demo-item-name')).not.toHaveText(nome);
-    }
-
-    await expect(page.locator('.demo-tri__result')).toContainText('Triagem perfeita!');
-    // Clicar depois do fim não pode quebrar nada nem contar de novo.
-    await page.locator('.demo-tri__bin').first().click();
-    await expect(page.locator('#minigame-container')).not.toHaveClass(/active/, { timeout: 8000 });
+    const cena = page.locator('#mg-cena');
+    await expect(cena).toHaveAttribute('data-resultado', 'vitoria');
+    await expect(cena.locator('.mg-resultado__selo')).toHaveText('Partida perfeita');
+    await expect(cena.getByRole('status')).toHaveText('Triagem perfeita!');
+    await page.locator('#mg-resultado-continuar').click();
+    await expect(page.locator('#minigame-container')).not.toHaveClass(/active/);
 
     const save = await lerSave(page);
     expect(save.eggCompleted).toBe(true);
     expect(save.perfectMinigames).toBe(1);
     expect(save.achievements).toEqual(expect.arrayContaining(['egg_triagem', 'minigame_perfect']));
+  });
+
+  test('na triagem, cinco acertos vencem sem ser partida perfeita, e quatro não bastam', async ({ page }) => {
+    await abrirSite(page);
+    await jogarTriagem(page, { acertos: 5, teclado: true });
+    const cena = page.locator('#mg-cena');
+    await expect(cena).toHaveAttribute('data-resultado', 'vitoria');
+    await expect(cena.locator('.mg-resultado__selo')).toHaveText('Missão cumprida');
+    await expect(cena.locator('.mg-resultado__aprendizado')).toContainText('Para lembrar:');
+    await page.locator('#mg-resultado-continuar').click();
+    let save = await lerSave(page);
+    expect(save.eggCompleted).toBe(true);
+    expect(save.perfectMinigames ?? 0).toBe(0);
+
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await expect(page.locator('.globe-marker').first()).toBeAttached({ timeout: 30_000 });
+    await jogarTriagem(page, { acertos: 4 });
+    await expect(cena).toHaveAttribute('data-resultado', 'derrota');
+    await page.locator('#mg-resultado-continuar').click();
+    save = await lerSave(page);
+    expect(save?.eggCompleted ?? false).toBe(false);
   });
 });
 

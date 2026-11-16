@@ -103,9 +103,21 @@ export const JOGOS = Object.freeze({
     titulo: 'Triagem relâmpago',
     carregar: () => import('../_demo/triagem-demo.js'),
     classe: 'TriagemEasterEgg',
-    resultadoProprio: true,
-    objetivo: 'Separe oito resíduos em um minuto.',
-    comoJogar: 'Toque no coletor certo para cada resíduo.',
+    palcoCheio: true,
+    orientacao: 'qualquer',
+    objetivo: 'Separe oito resíduos em um minuto. Cinco acertos já valem.',
+    comoJogar: 'Toque no coletor certo para cada resíduo. No teclado, use as teclas de 1 a 6.',
+    demo: {
+      tipo: 'escolher',
+      item: { sprite: 'waste-banana-peel' },
+      opcoes: [{ sprite: 'bin-paper' }, { sprite: 'bin-organic' }, { sprite: 'bin-glass' }],
+      certa: 1
+    },
+    aprendizado: {
+      problema: 'Cada material tem um destino diferente, e misturar tudo dificulta o reaproveitamento.',
+      saida: 'As cores ajudam a separar: papel no azul, plástico no vermelho, metal no amarelo, vidro no verde, orgânico no marrom e rejeito no cinza.',
+      ods: [12]
+    },
     carregando: ['Abrindo a triagem…', 'Trazendo os coletores…', 'Quase lá…']
   }
 });

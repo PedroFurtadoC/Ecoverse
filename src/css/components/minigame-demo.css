@@ -1,201 +1,145 @@
-/* Easter egg da triagem: UI isolada, prefixo `demo-tri__`. */
+/* Triagem relâmpago (_demo/triagem-demo.js). Classes com prefixo .demo-tri */
 
 .demo-tri {
-  width: 100%;
-  max-width: 640px;
-  margin: 0 auto;
-  padding: var(--space-4) var(--space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
   color: var(--c-text);
+  user-select: none;
 }
 
-.demo-tri__tag {
-  align-self: center;
-  margin: 0;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: rgba(255, 215, 0, 0.14);
-  border: 1px solid rgba(255, 215, 0, 0.4);
-  color: #ffd95a;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.4px;
-}
-
-.demo-tri__header {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: var(--radius-md);
-}
-
-.demo-tri__stat {
+/* O resíduo ocupa o meio da tela e os coletores ficam no rodapé, ao alcance
+   do polegar. */
+.demo-tri__area {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-3);
 }
 
-.demo-tri__stat-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  color: var(--c-text-dim);
-}
-
-.demo-tri__timer,
-.demo-tri__score {
-  font-size: 22px;
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
-}
-
-.demo-tri__timer { color: var(--c-orange); }
-.demo-tri__score { color: var(--c-green); }
-
-.demo-tri__stage {
-  min-height: 240px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: var(--radius-lg);
+.demo-tri__palco {
+  flex: 1;
+  min-height: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: var(--space-4);
-}
-
-.demo-tri__item-wrap {
+  gap: var(--space-1);
   text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
 }
 
 .demo-tri__item {
-  width: clamp(140px, 28vw, 180px);
-  height: clamp(140px, 28vw, 180px);
+  flex: 0 1 auto;
+  min-height: 0;
+  width: auto;
+  height: min(100%, 14rem);
+  max-width: 60%;
   object-fit: contain;
   filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.5));
 }
 
-.demo-tri__item--enter {
-  animation: demoTriItemIn 0.4s var(--ease-spring);
+.demo-tri__item--entra {
+  animation: demo-tri-entra 0.35s var(--ease-spring);
 }
 
-@keyframes demoTriItemIn {
-  0%   { transform: scale(0.6) rotate(-8deg); opacity: 0; }
-  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+@keyframes demo-tri-entra {
+  from { transform: scale(0.6) rotate(-8deg); opacity: 0; }
+  to   { transform: scale(1) rotate(0deg); opacity: 1; }
 }
 
-.demo-tri__item-name {
-  font-size: var(--text-lg);
+.demo-tri__nome {
+  flex: none;
+  margin: 0;
+  font-size: var(--text-xl);
   font-weight: 800;
-  margin: 0;
 }
 
-.demo-tri__hint {
-  font-size: 13px;
-  color: var(--c-text-dim);
+.demo-tri__resposta {
+  flex: none;
+  min-height: 1.5em;
   margin: 0;
+  font-size: var(--text-base);
+  font-weight: 800;
 }
 
-.demo-tri__bins {
+.demo-tri__resposta--certo  { color: var(--c-green); }
+.demo-tri__resposta--errado { color: #ff8a80; }
+
+.demo-tri__coletores {
+  flex: none;
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--space-2);
+  width: min(100%, 60rem);
+  margin: 0 auto;
 }
 
-.demo-tri__bin {
-  --demo-bin-color: var(--c-green);
+.demo-tri__coletor {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: var(--space-3) var(--space-2);
-  background: rgba(0, 0, 0, 0.35);
-  border: 2px solid rgba(255, 255, 255, 0.08);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  transition: transform var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
+  gap: 2px;
   min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-1);
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-md);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--c-text);
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform var(--transition-fast), border-color var(--transition-fast);
 }
 
-.demo-tri__bin:hover,
-.demo-tri__bin:focus-visible {
+.demo-tri__coletor:hover {
   transform: translateY(-3px);
-  border-color: var(--demo-bin-color);
-  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.45);
 }
 
-.demo-tri__bin img {
-  width: 44px;
-  height: 44px;
+.demo-tri__coletor:focus-visible {
+  outline: 3px solid var(--c-yellow);
+  outline-offset: 2px;
+}
+
+.demo-tri__coletor img {
+  width: clamp(2.5rem, 9vmin, 6rem);
+  height: clamp(2.5rem, 9vmin, 6rem);
   object-fit: contain;
 }
 
-.demo-tri__bin span {
-  font-size: 11px;
+.demo-tri__coletor span {
+  font-size: var(--text-sm);
   font-weight: 700;
-  color: var(--c-text);
-  letter-spacing: 0.3px;
 }
 
-.demo-tri__feedback {
-  text-align: center;
-  font-size: var(--text-base);
-  font-weight: 800;
-  min-height: 24px;
-  margin: 0;
-  letter-spacing: 0.3px;
-}
-
-.demo-tri__feedback--sucesso { color: var(--c-green); }
-.demo-tri__feedback--erro    { color: var(--c-danger); }
-
-.demo-tri__result {
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.demo-tri__result h3 {
-  font-size: var(--text-2xl);
-  font-weight: 900;
-  color: var(--c-green);
-  margin: 0;
-}
-
-.demo-tri__result p {
-  font-size: var(--text-base);
-  color: var(--c-text-dim);
-  margin: 0;
-}
-
-/* Mobile compact */
-@media (max-width: 600px) {
-  .demo-tri {
-    padding: var(--space-3) var(--space-2);
-    gap: var(--space-3);
+/* De pé, os coletores ficam em duas fileiras de três. */
+@media (orientation: portrait) {
+  .demo-tri__coletores {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-
-  .demo-tri__bins {
-    grid-template-columns: repeat(3, 1fr);
+  .demo-tri__coletor img {
+    width: clamp(2.75rem, 14vw, 4.5rem);
+    height: clamp(2.75rem, 14vw, 4.5rem);
   }
+}
 
-  .demo-tri__stage {
-    min-height: 200px;
-    padding: var(--space-3);
+/* Celular deitado: pouca altura, então tudo encolhe um pouco. */
+@media (max-height: 480px) {
+  .demo-tri__area {
+    gap: 2px;
+    padding-block: 2px var(--space-2);
   }
-
-  .demo-tri__bin img {
-    width: 40px;
-    height: 40px;
+  .demo-tri__nome {
+    font-size: var(--text-base);
+  }
+  .demo-tri__resposta {
+    font-size: var(--text-sm);
+  }
+  .demo-tri__coletor {
+    flex-direction: row;
+    justify-content: center;
+    gap: var(--space-2);
+    padding-block: 2px;
+  }
+  .demo-tri__coletor img {
+    width: 2.25rem;
+    height: 2.25rem;
   }
 }
