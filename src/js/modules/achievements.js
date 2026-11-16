@@ -61,7 +61,20 @@ export function renderGallery() {
   }
 }
 
+// Duas conquistas no mesmo instante (a primeira missão vencida sem errar,
+// por exemplo) apareciam uma em cima da outra. Agora entram em fila.
+const fila = [];
+let avisoNaTela = false;
+
 export function showUnlockNotification(achievement) {
+  fila.push(achievement);
+  if (!avisoNaTela) mostrarProximoAviso();
+}
+
+function mostrarProximoAviso() {
+  const achievement = fila.shift();
+  if (!achievement) { avisoNaTela = false; return; }
+  avisoNaTela = true;
   const notif = elemento('div', 'achievement-notification');
   const texto = elemento('div', 'ach-notif-text');
   texto.append(
@@ -76,10 +89,11 @@ export function showUnlockNotification(achievement) {
     requestAnimationFrame(() => notif.classList.add('show'));
   });
 
+  // Com outra na fila, cada aviso fica um pouco menos.
   setTimeout(() => {
     notif.classList.remove('show');
-    setTimeout(() => notif.remove(), 600);
-  }, 4000);
+    setTimeout(() => { notif.remove(); mostrarProximoAviso(); }, 600);
+  }, fila.length > 0 ? 2800 : 4000);
 }
 
 export const AchievementSystem = { init, check, getUnlocked, renderGallery, showUnlockNotification };

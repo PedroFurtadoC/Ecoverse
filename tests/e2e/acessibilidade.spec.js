@@ -27,6 +27,15 @@ const TELAS = [
     seletor: '#modal-missions'
   },
   {
+    nome: 'painel dos biomas',
+    abrir: async (page) => {
+      await page.locator('#btn-impact').click();
+      await expect(page.locator('#modal-biomes')).toHaveClass(/active/);
+      await expect(page.locator('.imp-cartao')).toHaveCount(8);
+    },
+    seletor: '#modal-biomes'
+  },
+  {
     nome: 'menu',
     abrir: async (page) => { await page.locator('#btn-menu').click(); await expect(page.locator('#modal-menu')).toHaveClass(/active/); },
     seletor: '#modal-menu'

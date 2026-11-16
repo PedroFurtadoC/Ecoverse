@@ -43,10 +43,6 @@ export async function jogarMissao(page, missao) {
   await abrirCardDaMissao(page, missao);
   await iniciarMissao(page);
   await concluirPartida(page);
-  // A foto de missão concluída cobre a tela por alguns segundos; um toque a fecha.
-  const foto = page.locator('.completion-overlay');
-  if (await foto.count()) await foto.first().click({ force: true }).catch(() => {});
-  await expect(foto).toHaveCount(0, { timeout: 6000 });
 }
 
 // Uma sessão inteira de foco com o relógio simulado. Precisa de

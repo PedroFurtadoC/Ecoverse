@@ -122,13 +122,26 @@ export async function sairDoJogo(page) {
 
 // Espera a partida acabar e, se o jogo mostrar a tela de resultado do shell,
 // segue em frente por ela ("Continuar" na vitória, "Voltar ao globo" na derrota).
-export async function concluirPartida(page) {
+// Missão concluída pela primeira vez abre o cartão de recompensa: ele é
+// fechado aqui, a não ser que o teste peça para deixá-lo na tela.
+export async function concluirPartida(page, { recompensa = 'fechar' } = {}) {
   const container = page.locator('#minigame-container');
   const continuar = page.locator('#mg-resultado-continuar');
   await expect.poll(async () => (await continuar.count()) > 0
     || !(await container.evaluate((el) => el.classList.contains('active'))), { timeout: 15_000 }).toBe(true);
   if (await continuar.count()) await continuar.click({ force: true });
   await expect(container).not.toHaveClass(/active/);
+  if (recompensa === 'fechar') await fecharRecompensa(page);
+}
+
+// Fecha o cartão de missão concluída, se ele estiver na tela ou a caminho.
+export async function fecharRecompensa(page) {
+  const aberta = () => page.evaluate(() => document.documentElement.dataset.recompensa === 'aberta');
+  if (!(await aberta())) return;
+  const cartao = page.locator('.imp-recompensa');
+  await expect(cartao).toHaveCount(1, { timeout: 30_000 });
+  await cartao.locator('.imp-recompensa__continuar').click({ force: true });
+  await expect.poll(aberta).toBe(false);
 }
 
 export function estadoDoJogo(page) {
@@ -140,6 +153,14 @@ export async function lerSave(page) {
 }
 
 export async function lerHud(page) {
+  // Os números do HUD sobem contando. Espera a contagem chegar ao valor
+  // gravado antes de ler, para não pegar um número do meio do caminho.
+  await expect.poll(async () => {
+    const save = await lerSave(page);
+    if (!save) return true;
+    return Number(await page.locator('#hud-coins').textContent()) === save.coins
+      && Number(await page.locator('#hud-energy').textContent()) === save.energy;
+  }, { timeout: 10_000 }).toBe(true);
   return {
     energia: Number(await page.locator('#hud-energy').textContent()),
     moedas: Number(await page.locator('#hud-coins').textContent()),

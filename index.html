@@ -180,16 +180,16 @@
               >0</span
             >
           </div>
-          <div
+          <button
+            type="button"
             class="hud-stat impact"
-            aria-label="Impacto: pontos somados pelas missões concluídas"
-            title="Impacto: cada missão concluída soma pontos. É um indicador do jogo, não uma medição"
+            id="btn-impact"
+            title="Impacto: cada missão concluída soma pontos. É um indicador do jogo, não uma medição. Toque para ver os biomas"
           >
-            <img src="assets/icon-impact.svg" alt="" aria-hidden="true" /><span
-              id="hud-impact"
-              >0</span
-            >
-          </div>
+            <img src="assets/icon-impact.svg" alt="" aria-hidden="true" /><span class="sr-only">Impacto:</span
+            ><span id="hud-impact">0</span
+            ><span class="sr-only">pontos. Ver os biomas</span>
+          </button>
           <div
             class="hud-progress"
             aria-label="Missões concluídas no total de oito"
@@ -425,6 +425,33 @@
 
     <div
       class="modal-overlay"
+      id="modal-biomes"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="biomes-modal-title"
+    >
+      <div class="modal modal--largo">
+        <div class="modal-header">
+          <h2 class="modal-title" id="biomes-modal-title">🌿 Biomas</h2>
+          <button
+            class="modal-close"
+            data-close="modal-biomes"
+            aria-label="Fechar"
+          >
+            ✕
+          </button>
+        </div>
+        <div class="modal-body">
+          <p class="imp-painel__nota">
+            Cada bioma muda conforme você avança: a missão tira os resíduos, o quiz traz a cor de volta e, com as oito missões concluídas, os animais retornam. É um retrato do seu progresso no jogo, não uma medição do lugar de verdade.
+          </p>
+          <ol class="imp-lista" id="biomes-list"></ol>
+        </div>
+      </div>
+    </div>
+
+    <div
+      class="modal-overlay"
       id="modal-achievements"
       role="dialog"
       aria-modal="true"
@@ -583,6 +610,11 @@
             <button class="menu-item" data-menu-action="missions">
               🗺️ Missões
               <span class="menu-badge">Lista</span>
+            </button>
+
+            <button class="menu-item" data-menu-action="biomes">
+              🌿 Biomas
+              <span class="menu-badge">Seu impacto</span>
             </button>
 
             <button class="menu-item" data-menu-action="auth" data-auth-state="signed-out" hidden>

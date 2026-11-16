@@ -85,4 +85,8 @@
   padding: 24px;
 }
 
-
+/* Janela que precisa de mais largura (o painel dos biomas). */
+.modal.modal--largo {
+  width: min(96vw, 980px);
+  max-width: none;
+}

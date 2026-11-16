@@ -10,6 +10,7 @@ import * as Auth from './services/auth.js';
 import * as Sync from './services/sync.js';
 import * as AuthUI from './modules/auth-ui.js';
 import { escapeHtml } from './utils/html.js';
+import { biomasQueAvancaram, retratoDoProgresso, ETAPAS } from './modules/impacto/etapas.js';
 
 // Modo de teste: `?dev=free` na URL libera as missões pra revisar o jogo:
 // todas abertas, sem custo de energia, e nenhuma partida conta como concluída
@@ -288,6 +289,7 @@ $$('[data-menu-action]').forEach((btn) => {
     closeModal('modal-menu');
     const open = (id) => setTimeout(() => openModal(id), 220);
     if (action === 'missions')    setTimeout(() => openMissionsList(), 220);
+    if (action === 'biomes')      setTimeout(() => openBiomes(), 220);
     if (action === 'donate')      open('modal-donate');
     if (action === 'about')       setTimeout(() => { renderTeam(); renderCredits(); openModal('modal-about'); }, 220);
     if (action === 'auth')        open('modal-auth');
@@ -645,6 +647,44 @@ function openMissionsList() {
   openModal('modal-missions');
 }
 
+// Ecoverse Impact. O painel e as cenas ficam num pacote à parte, baixado
+// só quando alguém abre o painel ou conclui uma missão.
+const carregarImpacto = () => import('./modules/impacto/painel.js');
+
+async function openBiomes() {
+  const lista = $('#biomes-list');
+  if (!lista) return;
+  const { preencherPainel } = await carregarImpacto();
+  preencherPainel(lista, state, {
+    aoIrParaMissao: (mission) => {
+      closeModal('modal-biomes');
+      flyToMission(mission);
+      setTimeout(() => openMissionCard(mission), 250);
+    },
+    aoAbrirQuizzes: () => {
+      closeModal('modal-biomes');
+      QuizODS.open();
+    }
+  });
+  openModal('modal-biomes');
+}
+
+$('#btn-impact')?.addEventListener('click', () => openBiomes());
+
+// Retrato do progresso na última conferência. Quando um quiz faz um bioma
+// mudar de etapa, o jogador fica sabendo na hora.
+let retratoDosBiomas = null;
+
+function conferirBiomas({ avisar = true } = {}) {
+  const agora = retratoDoProgresso(state);
+  if (avisar && retratoDosBiomas) {
+    for (const { missao, para } of biomasQueAvancaram(retratoDosBiomas, agora)) {
+      showToast(`🌿 ${missao.location}: ${ETAPAS[para].nome.toLowerCase()}. Veja em Biomas.`, 'success');
+    }
+  }
+  retratoDosBiomas = agora;
+}
+
 // Card da missão (modal que abre ao clicar num marcador)
 function openMissionCard(mission) {
   state.currentMission = mission;
@@ -706,6 +746,9 @@ if (btnStartMission) {
     if (willCharge) state.energy -= m.costEnergy;
     updateHUD();
     closeModal('modal-mission');
+    // O cartão de recompensa é baixado durante a partida, para aparecer na
+    // hora em que a missão for concluída.
+    if (!isPractice) carregarImpacto().catch(() => {});
 
     if (m.minigame) {
       MiniGames.open(m.minigame, (success, perfect) => {
@@ -757,64 +800,56 @@ function creditaPartidaPerfeita() {
 function completeMission(mission, perfect) {
   // Uma missão só paga uma vez, não importa por onde a chamada chegue.
   if (state.completed.includes(mission.id)) return;
+  const antes = retratoDoProgresso(state);
   state.coins += mission.rewardCoins;
   state.impact += mission.impactCO2;
   state.completed.push(mission.id);
   if (perfect) state.perfectMinigames++;
+  const treeCount = perfect ? 3 : 2;
+  plantTree(mission.lat, mission.lng, treeCount);
   persist(); updateHUD(); celebrate();
 
-  // Show completion photo modal
-  showCompletionPhoto(mission);
-
-  // Plant trees near the mission location
-  const treeCount = perfect ? 3 : 2;
-  setTimeout(() => {
-    plantTree(mission.lat, mission.lng, treeCount);
-    showToast(`🌳 +${treeCount} árvores plantadas em ${mission.location}!`, 'success');
-  }, 3500);
-
-  showToast(`Missão "${mission.title}" completa!`, 'success');
-  setTimeout(() => showToast(`+${mission.rewardCoins} moedas  •  +${pontosDeImpacto(mission.impactCO2)} de impacto`, 'reward'), 700);
-
-  if (state.completed.length === MISSIONS.length) {
-    setTimeout(() => showToast('Você combateu resíduos em 8 biomas. Parabéns!', 'success'), 4500);
-  }
-
   refreshGlobeMarkers();
-  const next = MISSIONS.find(m => getNodeState(m) === 'available');
-  if (next) setTimeout(() => flyToMission(next), 5000);
   checkAchievements();
+  showMissionReward(mission, antes, treeCount);
 }
 
-// Overlay com a foto do bioma após missão completa
-function showCompletionPhoto(mission) {
-  if (!mission.photo) return;
-  const overlay = document.createElement('div');
-  overlay.className = 'completion-overlay';
-  overlay.innerHTML = `
-    <div class="completion-card">
-      <div class="completion-img-wrap">
-        <img src="${mission.photo}" alt="${escapeHtml(mission.photoAlt || mission.location)}" class="completion-img"${mission.photoPosition ? ` style="object-position: ${mission.photoPosition}"` : ''}/>
-        <div class="completion-badge">Missão completa</div>
-        ${mission.photoCredit ? `<p class="photo-credit">${photoCreditHtml(mission.photoCredit, { links: false })}</p>` : ''}
-      </div>
-      <div class="completion-info">
-        <h3>🌍 ${mission.title}</h3>
-        <p class="completion-loc">📍 ${mission.location}</p>
-        <p class="completion-impact">+${pontosDeImpacto(mission.impactCO2)} de impacto</p>
-      </div>
-    </div>
-  `;
-  document.body.appendChild(overlay);
-  requestAnimationFrame(() => overlay.classList.add('active'));
-  setTimeout(() => {
-    overlay.classList.remove('active');
-    setTimeout(() => overlay.remove(), 600);
-  }, 4000);
-  overlay.addEventListener('click', () => {
-    overlay.classList.remove('active');
-    setTimeout(() => overlay.remove(), 600);
-  });
+// Cartão de missão concluída: o que foi ganho, o que mudou no bioma e o
+// próximo passo. Quando ele fecha, o globo vai até a próxima missão.
+async function showMissionReward(mission, antes, treeCount) {
+  const depois = retratoDoProgresso(state);
+  const avancos = biomasQueAvancaram(antes, depois);
+  // O aviso por toast é para o que muda fora deste cartão.
+  conferirBiomas({ avisar: false });
+  // Marca de que a recompensa está a caminho ou na tela, enquanto o pacote
+  // do cartão ainda baixa.
+  document.documentElement.dataset.recompensa = 'aberta';
+  const seguir = () => {
+    delete document.documentElement.dataset.recompensa;
+    const next = MISSIONS.find(m => getNodeState(m) === 'available');
+    if (next) flyToMission(next);
+  };
+  try {
+    const { mostrarRecompensa } = await carregarImpacto();
+    mostrarRecompensa({
+      missao: mission,
+      estadoAntes: antes,
+      estadoDepois: depois,
+      ganhos: [
+        `+${mission.rewardCoins} moedas`,
+        `+${pontosDeImpacto(mission.impactCO2)} de impacto`,
+        `+${treeCount} árvores no globo`
+      ],
+      emEquilibrio: avancos.filter((b) => b.para === 3).length,
+      aoFechar: seguir
+    });
+  } catch (erro) {
+    // Sem rede para baixar o cartão, a recompensa já foi creditada: o aviso
+    // curto garante que o jogador saiba disso.
+    console.error('[impacto] cartão de recompensa não abriu', erro);
+    showToast(`Missão "${mission.title}" concluída! +${mission.rewardCoins} moedas`, 'success');
+    seguir();
+  }
 }
 
 function addReward(energy, coins) {
@@ -1023,6 +1058,8 @@ function refreshProgressView() {
   refreshGlobeMarkers();
   // O progresso que chegou de fora pode ter fechado uma conquista.
   checkAchievements();
+  // O que veio de outro aparelho não é novidade deste: sem aviso de bioma.
+  conferirBiomas({ avisar: false });
 }
 
 // Outra aba deste navegador gravou o save: junta em vez de sobrescrever.
@@ -1049,7 +1086,8 @@ let bootSyncReady = false;
 async function startGame() {
   loadState();
   AchievementSystem.init(state.achievements);
-  QuizODS.init({ onChange: persist });
+  QuizODS.init({ onChange: () => { persist(); conferirBiomas(); } });
+  conferirBiomas({ avisar: false });
   Pomodoro.init();
   syncHUDImmediate();
   resizeCanvas();
