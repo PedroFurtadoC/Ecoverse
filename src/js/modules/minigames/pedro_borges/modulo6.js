@@ -12,6 +12,7 @@ import {
   emojiSprite,
   InputController,
 } from '../gamekit.js';
+import '../../../../css/components/minigame-pedro_borges-6.css';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Constantes de física e jogo
@@ -192,7 +193,9 @@ export class Modulo6 extends CanvasMinigame {
 
   /* ── start ─────────────────────────────────── */
 
-  start() {
+  // Deixa a primeira fase, a lontra e os controles prontos, sem contar tempo.
+  // O shell chama antes de liberar o botão "Jogar".
+  montar() {
     const best = this._store.getInt('best', 0);
 
     this.container.innerHTML = `
@@ -239,8 +242,15 @@ export class Modulo6 extends CanvasMinigame {
     this._input = this._own(new InputController(this.canvas));
     this._setupTouchButtons();
 
-    this._initLevel(0);
+    this._initLevel(0, { contarTempo: false });
+    this.draw();
+    this._montado = true;
+  }
+
+  start() {
+    if (!this._montado) this.montar();
     this.gameActive = true;
+    this._timer.start();
     this.gameLoop();
   }
 
@@ -259,7 +269,7 @@ export class Modulo6 extends CanvasMinigame {
 
   /* ── Inicializa nível ──────────────────────── */
 
-  _initLevel(idx) {
+  _initLevel(idx, { contarTempo = true } = {}) {
     this._levelIdx      = idx;
     this._levelComplete = false;
     this._frame         = 0;
@@ -311,7 +321,7 @@ export class Modulo6 extends CanvasMinigame {
     this._timer.on('expired', () => {
       if (this.gameActive && !this._gameOver) this._endGame(false);
     });
-    this._timer.start();
+    if (contarTempo) this._timer.start();
 
     const trashCount = this._items.filter(i => !i.isHazard).length;
     this.hud.setText('level', idx + 1);

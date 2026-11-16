@@ -21,7 +21,7 @@ O `npm run preview` serve o build em `http://localhost:4173`. É o único modo l
 ## Antes de codar
 
 1. Leia o contrato dos minigames em `src/js/modules/minigames/README.md`. O README da pasta de cada autor guarda o briefing original do jogo; a lista de sprites dele pode não bater com o que o código usa hoje.
-2. Confira os sprites prontos em `public/assets/generated/cutouts/`.
+2. Confira os sprites prontos em `public/assets/sprites/`. Eles são gerados a partir de `design/sprites-recortados/` pelo `ferramentas/gerar-sprites.py`.
 3. (Opcional) Veja o minigame de exemplo em `src/js/modules/minigames/_demo/`. Ele virou o easter egg Triagem relâmpago e vai para produção escondido: abre digitando ECO fora de um campo de texto ou com três toques rápidos no contador de missões. Serve de referência de estrutura.
 
 ## Branches e commits

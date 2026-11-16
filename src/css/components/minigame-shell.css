@@ -1,0 +1,261 @@
+/* Shell dos minigames: barra do topo, palco e as cenas que cobrem o palco
+   (carregando, pronto para jogar, pausa e erro). */
+
+.minigame-container {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-minigame);
+  display: none;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  padding:
+    env(safe-area-inset-top, 0px)
+    env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+  background: linear-gradient(135deg, #0a2a14 0%, #0f3d1e 50%, #0a2a14 100%);
+}
+
+.minigame-container.active {
+  display: flex;
+}
+
+.mg-barra {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.mg-title {
+  grid-column: 2;
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 900;
+  color: var(--c-green);
+  text-align: center;
+}
+
+.mg-exit {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch-target);
+  min-width: var(--touch-target);
+  padding: 8px 14px 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: var(--c-text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.mg-exit[hidden] {
+  display: none;
+}
+
+.mg-pausa {
+  grid-column: 3;
+  justify-self: end;
+}
+
+.mg-exit:hover,
+.mg-exit:focus-visible {
+  background: rgba(0, 0, 0, 0.78);
+  border-color: var(--c-green);
+}
+
+.mg-exit:focus-visible,
+.mg-botao:focus-visible {
+  outline: 3px solid var(--c-yellow);
+  outline-offset: 2px;
+}
+
+.mg-exit__icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+@media (max-width: 480px) {
+  .mg-exit {
+    justify-content: center;
+    padding: 8px;
+  }
+  .mg-exit__label {
+    display: none;
+  }
+}
+
+/* O palco ocupa o que sobra da tela. Enquanto um jogo não se ajusta sozinho
+   à altura, a rolagem garante que nada fique fora de alcance. */
+.mg-palco {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  isolation: isolate;
+}
+
+/* isolation prende os z-index do jogo dentro da área dele: nenhuma peça do
+   jogo passa por cima das cenas do shell. */
+.mg-grid {
+  display: none;
+  max-width: 860px;
+  width: 98%;
+  margin: 0 auto;
+  outline: none;
+  isolation: isolate;
+}
+
+/* Com uma cena por cima (antes de começar, na pausa), nada se mexe no jogo. */
+.mg-grid[inert] *,
+.mg-grid[inert] *::before,
+.mg-grid[inert] *::after {
+  animation-play-state: paused !important;
+}
+
+.mg-cena {
+  position: absolute;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: rgba(6, 24, 14, 0.94);
+  overflow-y: auto;
+}
+
+.mg-cena[hidden] {
+  display: none;
+}
+
+.mg-cena__cartao {
+  width: min(100%, 30rem);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-4);
+  border: 1px solid rgba(46, 204, 113, 0.28);
+  border-radius: var(--radius-lg);
+  background: var(--c-bg-card);
+  box-shadow: var(--shadow-lg);
+  text-align: center;
+}
+
+.mg-cena__missao {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--c-green);
+}
+
+.mg-cena__titulo {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--c-text);
+}
+
+.mg-cena__mensagem {
+  margin: 0;
+  min-height: 1.5em;
+  font-size: var(--text-base);
+  line-height: 1.5;
+  color: var(--c-green-light);
+}
+
+.mg-cena__numero {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--c-text-dim);
+}
+
+.mg-progresso {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.mg-progresso__barra {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--c-green), var(--c-yellow));
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.2s ease-out;
+}
+
+.mg-cena__botoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.mg-botao {
+  min-height: 48px;
+  min-width: 9rem;
+  padding: 12px 28px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: var(--text-base);
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform var(--transition-fast), background var(--transition-fast);
+}
+
+.mg-botao--principal {
+  background: var(--c-green);
+  color: #06200f;
+}
+
+.mg-botao--principal:hover {
+  background: #45dc85;
+}
+
+.mg-botao--secundario {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.35);
+  color: var(--c-text);
+}
+
+.mg-botao--secundario:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.mg-botao:active {
+  transform: scale(0.97);
+}
+
+/* Celular deitado: a barra encolhe para sobrar altura para o jogo. */
+@media (max-height: 480px) {
+  .mg-barra {
+    padding-block: 4px;
+  }
+  .mg-cena__cartao {
+    padding: var(--space-4);
+    gap: var(--space-2);
+  }
+}

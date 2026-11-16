@@ -23,6 +23,14 @@
  *   import { ScoreSystem, ComboSystem, PlatformMinigame, ... } from '../gamekit.js';
  */
 
+import { criarRelogio, relogioLivre } from './shell/relogio.js';
+
+/** Passo fixo da lógica dos jogos em canvas: 60 atualizações por segundo. */
+const PASSO_MS = 1000 / 60;
+/** Teto de atualizações por quadro. Acima disso o aparelho não dá conta, e o
+ *  jogo prefere andar mais devagar a travar tentando alcançar o tempo. */
+const PASSOS_POR_QUADRO = 5;
+
 /* ═══════════════════════════════════════════════════════════════════════════
    emojiSprite: cache de OffscreenCanvas para renderização rápida de emoji.
    Usar ctx.drawImage(emojiSprite(glyph, size), x - size, y - size) em vez de
@@ -730,15 +738,34 @@ export class GameTimer extends EventEmitter {
     this.timeLeft     = totalSeconds;
     this._hud         = hud;
     this._hudKey      = hudKey;
-    this._intervalId  = null;
+    this._relogio     = relogioLivre;
+    this._tarefa      = null;
     this._paused      = false;
+    this._ultimo      = 0;
+    this._sobra       = 0;
   }
+
+  /** O jogo entrega o relógio da partida (MinigameBase._own faz isso). */
+  usarRelogio(relogio) { this._relogio = relogio; }
 
   /** Inicia o contador. Reinicia se já estiver rodando. */
   start() {
     this.stop();
-    this._intervalId = setInterval(() => {
-      if (this._paused) return;
+    this._ultimo = this._relogio.agora();
+    this._sobra  = 0;
+    // Confere quatro vezes por segundo e desconta o tempo que passou de
+    // verdade no relógio da partida, que para na pausa. timeLeft continua
+    // sendo a fonte de verdade: um jogo pode somar segundos a ele.
+    this._tarefa = this._relogio.aCada(() => this._conferir(), 250);
+  }
+
+  /** @private */
+  _conferir() {
+    const agora = this._relogio.agora();
+    if (!this._paused) this._sobra += agora - this._ultimo;
+    this._ultimo = agora;
+    while (this._sobra >= 1000 && this._tarefa !== null) {
+      this._sobra -= 1000;
       this.timeLeft--;
       this._syncHUD();
       this._emit('tick', this.timeLeft, this.getDifficulty());
@@ -746,14 +773,14 @@ export class GameTimer extends EventEmitter {
         this.stop();
         this._emit('expired');
       }
-    }, 1000);
+    }
   }
 
-  /** Para e descarta o intervalo interno. */
+  /** Para e descarta a contagem. */
   stop() {
-    if (this._intervalId !== null) {
-      clearInterval(this._intervalId);
-      this._intervalId = null;
+    if (this._tarefa !== null) {
+      this._relogio.cancelar(this._tarefa);
+      this._tarefa = null;
     }
   }
 
@@ -790,7 +817,7 @@ export class GameTimer extends EventEmitter {
   }
 
   /** @returns {boolean} */
-  get isRunning() { return this._intervalId !== null; }
+  get isRunning() { return this._tarefa !== null; }
 
   /** Segundos decorridos desde o início. */
   get elapsed() { return this.totalSeconds - this.timeLeft; }
@@ -950,6 +977,13 @@ export class MinigameBase {
     this.gameActive = false;
     this.isReplay   = options.replay === true;
 
+    /** Relógio da partida: para na pausa, e os timers da base contam por ele. */
+    this.relogio = criarRelogio();
+    /** Recursos já carregados pelo shell (imagens decodificadas etc.). */
+    this.recursos = options.recursos ?? null;
+    /** @private */
+    this._pausado = false;
+
     // Rastreamento de timers para limpeza centralizada
     /** @private @type {Set<number>} */
     this._intervals = new Set();
@@ -988,7 +1022,7 @@ export class MinigameBase {
    * @returns {number}  ID do interval
    */
   _setInterval(fn, delay) {
-    const id = setInterval(fn, delay);
+    const id = this.relogio.aCada(fn, delay);
     this._intervals.add(id);
     return id;
   }
@@ -998,7 +1032,7 @@ export class MinigameBase {
    * @param {number} id
    */
   _clearInterval(id) {
-    clearInterval(id);
+    this.relogio.cancelar(id);
     this._intervals.delete(id);
   }
 
@@ -1009,7 +1043,7 @@ export class MinigameBase {
    * @returns {number}  ID do timeout
    */
   _setTimeout(fn, delay) {
-    const id = setTimeout(() => {
+    const id = this.relogio.depois(() => {
       this._timeouts.delete(id);
       fn();
     }, delay);
@@ -1022,7 +1056,7 @@ export class MinigameBase {
    * @param {number} id
    */
   _clearTimeout(id) {
-    clearTimeout(id);
+    this.relogio.cancelar(id);
     this._timeouts.delete(id);
   }
 
@@ -1031,8 +1065,8 @@ export class MinigameBase {
    * Deve ser chamado em endGame() antes de limpar o estado.
    */
   _clearAllTimers() {
-    this._intervals.forEach(id => clearInterval(id));
-    this._timeouts.forEach(id => clearTimeout(id));
+    this._intervals.forEach(id => this.relogio.cancelar(id));
+    this._timeouts.forEach(id => this.relogio.cancelar(id));
     this._intervals.clear();
     this._timeouts.clear();
   }
@@ -1049,9 +1083,36 @@ export class MinigameBase {
    * @returns {T}
    */
   _own(resource) {
+    resource.usarRelogio?.(this.relogio);
     this._owned.add(resource);
     return resource;
   }
+
+  /** Milissegundos de jogo. Use no lugar de Date.now() para prazos da partida. */
+  agora() { return this.relogio.agora(); }
+
+  /* ── Pausa ────────────────────────────────── */
+
+  /**
+   * Congela a partida: o relógio para, e com ele os timers da base e os
+   * sistemas registrados com _own(). Quem chama é o shell, pelo botão de
+   * pausa ou quando a aba fica escondida.
+   */
+  pause() {
+    if (this._pausado) return;
+    this._pausado = true;
+    this.relogio.pausar();
+  }
+
+  /** Retoma de onde parou. */
+  resume() {
+    if (!this._pausado) return;
+    this._pausado = false;
+    this.relogio.retomar();
+  }
+
+  /** @returns {boolean} */
+  get pausado() { return this._pausado; }
 
   /**
    * addEventListener que é removido sozinho no destroy(). Use para qualquer
@@ -1083,6 +1144,7 @@ export class MinigameBase {
     }
     this._owned.clear();
     this._listenersAbort.abort();
+    this.relogio.limpar();
   }
 
   /* ── Resultado ────────────────────────────── */
@@ -1135,8 +1197,10 @@ export class CanvasMinigame extends MinigameBase {
     this.ctx      = null;
     /** @type {number|null} */
     this.animFrame = null;
-    /** @private timestamp do último frame processado (cap de 60 fps) */
+    /** @private timestamp do último quadro, 0 enquanto o laço não rodou */
     this._lastFrameTime = 0;
+    /** @private tempo acumulado que ainda não virou atualização */
+    this._acumulado = 0;
   }
 
   /* ── Interface abstrata ───────────────────── */
@@ -1177,14 +1241,33 @@ export class CanvasMinigame extends MinigameBase {
 
   /* ── Loop de jogo ─────────────────────────── */
 
-  /** Inicia o loop rAF: update() → draw() → requestAnimationFrame, limitado a 60 fps. */
+  /**
+   * Laço do jogo. A lógica anda em passos fixos de 1/60 s, não importa a
+   * taxa da tela: num aparelho a 30 quadros por segundo rodam duas
+   * atualizações por quadro, e numa tela de 144 Hz o jogo não acelera. As
+   * constantes em quadros que os jogos usam continuam valendo como estão.
+   */
   gameLoop(timestamp = 0) {
-    if (!this.gameActive) return;
-    if (timestamp - this._lastFrameTime >= 16) {
+    if (!this.gameActive || this._pausado) return;
+    // Chamada direta do jogo (sem timestamp): se já havia um quadro agendado,
+    // ele sai, para nunca correrem dois laços ao mesmo tempo.
+    if (timestamp === 0 && this.animFrame !== null) cancelAnimationFrame(this.animFrame);
+    if (timestamp > 0) {
+      if (this._lastFrameTime === 0) this._lastFrameTime = timestamp;
+      // Depois de uma engasgada longa, não tenta recuperar o tempo perdido.
+      this._acumulado += Math.min(timestamp - this._lastFrameTime, 250);
       this._lastFrameTime = timestamp;
-      this.update();
-      this.draw();
+
+      let passos = 0;
+      while (this._acumulado >= PASSO_MS && passos < PASSOS_POR_QUADRO && this.gameActive) {
+        this._acumulado -= PASSO_MS;
+        this.update();
+        passos++;
+      }
+      if (passos === PASSOS_POR_QUADRO) this._acumulado = 0;
+      if (passos > 0 && this.gameActive) this.draw();
     }
+    if (!this.gameActive) return;
     this.animFrame = requestAnimationFrame((ts) => this.gameLoop(ts));
   }
 
@@ -1195,6 +1278,20 @@ export class CanvasMinigame extends MinigameBase {
       this.animFrame = null;
     }
     this._lastFrameTime = 0;
+    this._acumulado = 0;
+  }
+
+  /** Na pausa o laço para junto com o relógio da partida. */
+  pause() {
+    if (this._pausado) return;
+    super.pause();
+    this.stopLoop();
+  }
+
+  resume() {
+    if (!this._pausado) return;
+    super.resume();
+    if (this.gameActive) this.gameLoop();
   }
 
   /** Além de soltar os timers da base, cancela o frame de animação pendente. */
@@ -1695,7 +1792,11 @@ export class EventScheduler extends EventEmitter {
     this._defs    = eventDefs;
     this._handles = new Set();
     this._running = false;
+    this._relogio = relogioLivre;
   }
+
+  /** O jogo entrega o relógio da partida (MinigameBase._own faz isso). */
+  usarRelogio(relogio) { this._relogio = relogio; }
 
   /** Inicia o agendamento de todos os eventos. */
   start() {
@@ -1706,7 +1807,7 @@ export class EventScheduler extends EventEmitter {
   /** Para todos os timers pendentes. */
   stop() {
     this._running = false;
-    this._handles.forEach(id => clearTimeout(id));
+    this._handles.forEach(id => this._relogio.cancelar(id));
     this._handles.clear();
   }
 
@@ -1714,12 +1815,12 @@ export class EventScheduler extends EventEmitter {
   _schedule(def) {
     if (!this._running) return;
     const delay = def.minDelay + Math.random() * (def.maxDelay - def.minDelay);
-    const t1 = setTimeout(() => {
+    const t1 = this._relogio.depois(() => {
       this._handles.delete(t1);
       if (!this._running) return;
       this._emit('start', def.id);
       if (def.duration > 0) {
-        const t2 = setTimeout(() => {
+        const t2 = this._relogio.depois(() => {
           this._handles.delete(t2);
           if (!this._running) return;
           this._emit('end', def.id);
@@ -1755,7 +1856,11 @@ export class WaveSystem extends EventEmitter {
     this._handle        = null;
     this._breakStart    = 0;
     this._running       = false;
+    this._relogio       = relogioLivre;
   }
+
+  /** O jogo entrega o relógio da partida (MinigameBase._own faz isso). */
+  usarRelogio(relogio) { this._relogio = relogio; }
 
   /** Inicia a partir da onda 1. */
   start() {
@@ -1768,7 +1873,7 @@ export class WaveSystem extends EventEmitter {
   /** Para todos os timers pendentes. */
   stop() {
     this._running = false;
-    clearTimeout(this._handle);
+    if (this._handle !== null) this._relogio.cancelar(this._handle);
     this._handle = null;
   }
 
@@ -1785,17 +1890,17 @@ export class WaveSystem extends EventEmitter {
     this._index++;
     this._inBreak = false;
     this._emit('waveStart', this.waveNumber, this.currentDef);
-    this._handle = setTimeout(() => this._startBreak(), this._waveDuration);
+    this._handle = this._relogio.depois(() => this._startBreak(), this._waveDuration);
   }
 
   /** @private */
   _startBreak() {
     if (!this._running) return;
     this._inBreak    = true;
-    this._breakStart = Date.now();
+    this._breakStart = this._relogio.agora();
     const next = this._defs[Math.min(this._index + 1, this._defs.length - 1)];
     this._emit('breakStart', this.waveNumber, next);
-    this._handle = setTimeout(() => this._nextWave(), this._breakDuration);
+    this._handle = this._relogio.depois(() => this._nextWave(), this._breakDuration);
   }
 
   /** Definição da onda atual (repete a última se passou do array). */
@@ -1812,13 +1917,13 @@ export class WaveSystem extends EventEmitter {
   /** Fração da pausa decorrida (0–1). */
   get breakProgress() {
     if (!this._inBreak) return 0;
-    return Math.min(1, (Date.now() - this._breakStart) / this._breakDuration);
+    return Math.min(1, (this._relogio.agora() - this._breakStart) / this._breakDuration);
   }
 
   /** Segundos inteiros restantes na pausa. */
   get breakSecondsLeft() {
     if (!this._inBreak) return 0;
-    return Math.ceil((this._breakDuration - (Date.now() - this._breakStart)) / 1000);
+    return Math.ceil((this._breakDuration - (this._relogio.agora() - this._breakStart)) / 1000);
   }
 }
 

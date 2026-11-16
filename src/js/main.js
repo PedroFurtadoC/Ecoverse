@@ -213,6 +213,7 @@ if (hudProgressEl) {
 }
 
 function openEasterEgg() {
+  if (MiniGames.estaAberto()) return;
   // Fecha qualquer modal aberto pra não ficar empilhado por cima.
   $$('.modal-overlay.active').forEach((m) => m.classList.remove('active'));
   showToast('🥚 Easter egg encontrado! Triagem relâmpago.', 'success');
@@ -395,6 +396,13 @@ function getNodeState(mission) {
   if (mission.prereqId === null || state.completed.includes(mission.prereqId)) return 'available';
   return 'locked';
 }
+
+// Com um minigame na tela o globo fica escondido atrás dele: parar o desenho
+// devolve CPU e placa de vídeo para o jogo.
+MiniGames.configurar({
+  aoAbrir: () => globe?.pauseAnimation(),
+  aoFechar: () => globe?.resumeAnimation()
+});
 
 // Setup do globo (Globe.GL + Three.js)
 // Pré-carrega o módulo Globe.GL em paralelo com a tela de carregamento.
@@ -608,6 +616,8 @@ function openMissionCard(mission) {
   }
 
   const podeIniciar = isPractice || state.energy >= mission.costEnergy;
+  // Adianta o download do jogo enquanto a pessoa lê o card.
+  if (podeIniciar && mission.minigame) MiniGames.precarregar(mission.minigame);
   btnStartMission.disabled = !podeIniciar;
   btnStartMission.textContent = isReplay
     ? 'Jogar novamente'
@@ -618,7 +628,8 @@ function openMissionCard(mission) {
 // Botão "Iniciar missão" / "Jogar novamente"
 if (btnStartMission) {
   btnStartMission.addEventListener('click', () => {
-    if (!state.currentMission) return;
+    // Clique duplo: a primeira partida já abriu, e a energia não é cobrada de novo.
+    if (!state.currentMission || MiniGames.estaAberto()) return;
     const m = state.currentMission;
     const isReplay = state.completed.includes(m.id);
     const isPractice = isReplay || DEV_FREE;
@@ -1035,6 +1046,9 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => { /* ignore */ });
   });
+  // Com o service worker no controle e o globo já na tela, os jogos descem
+  // em segundo plano e ficam guardados para abrir sem internet.
+  navigator.serviceWorker.ready.then(() => setTimeout(() => MiniGames.aquecer(), 8000));
 }
 
 loadAssets();

@@ -14,6 +14,7 @@ import {
   WaveSystem,
   emojiSprite,
 } from '../gamekit.js';
+import '../../../../css/components/minigame-felipe-4.css';
 
 const COLS = 13;
 const ROWS = 7;
@@ -96,7 +97,9 @@ export class Modulo4 extends GridCanvasGame {
   }
 
   /* ─── START ──────────────────────────────────────── */
-  start() {
+  // Deixa a floresta, as ferramentas e os controles prontos, sem contar tempo.
+  // O shell chama antes de liberar o botão "Jogar".
+  montar() {
     const bestScore = this._store.getInt('best_score', 0);
 
     this.container.innerHTML = `
@@ -211,6 +214,12 @@ export class Modulo4 extends GridCanvasGame {
     this.hud.setText('best', this.score.bestScore);
 
     this.initGrid();
+    this.draw();
+    this._montado = true;
+  }
+
+  start() {
+    if (!this._montado) this.montar();
     this.gameActive = true;
     this.timer.start();
     this.missions.start();
@@ -326,7 +335,7 @@ export class Modulo4 extends GridCanvasGame {
       const c = Math.floor(COLS * 0.55) + Math.floor(Math.random() * Math.floor(COLS * 0.45));
       if (this.grid[r][c].state === 'forest') {
         this.grid[r][c].state     = 'seed';
-        this.grid[r][c].seedUntil = Date.now() + SEED_REGEN_TIME;
+        this.grid[r][c].seedUntil = this.agora() + SEED_REGEN_TIME;
         seeds++;
       }
     }
@@ -437,12 +446,12 @@ export class Modulo4 extends GridCanvasGame {
         const cell = this.grid[nr][nc];
         if (cell.state === 'burning') {
           cell.state     = 'wet';
-          cell.wetUntil  = Date.now() + WET_DURATION;
+          cell.wetUntil  = this.agora() + WET_DURATION;
           extinguished++;
         }
         // Alagamento: bloqueia fogo por 8s
         if (cell.state !== 'burned') {
-          cell.floodUntil = Date.now() + 8000;
+          cell.floodUntil = this.agora() + 8000;
         }
       }
     }
@@ -453,7 +462,7 @@ export class Modulo4 extends GridCanvasGame {
   }
 
   checkFloodExpiry() {
-    const now = Date.now();
+    const now = this.agora();
     this.forEachCell((cell) => {
       if (cell.floodUntil > 0 && now >= cell.floodUntil) {
         cell.floodUntil = 0;
@@ -480,7 +489,7 @@ export class Modulo4 extends GridCanvasGame {
   }
 
   spreadFire() {
-    const now      = Date.now();
+    const now      = this.agora();
     const toIgnite = [];
     const nbs      = [{ dx:-1,dy:0 },{ dx:1,dy:0 },{ dx:0,dy:-1 },{ dx:0,dy:1 }];
 
@@ -524,7 +533,7 @@ export class Modulo4 extends GridCanvasGame {
 
   /* ─── SEED REGEN ─────────────────────────────────── */
   checkSeedRegen() {
-    const now = Date.now();
+    const now = this.agora();
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const cell = this.grid[r][c];
@@ -632,7 +641,7 @@ export class Modulo4 extends GridCanvasGame {
 
     if (cell.state === 'burning') {
       cell.state    = 'wet';
-      cell.wetUntil = Date.now() + WET_DURATION;
+      cell.wetUntil = this.agora() + WET_DURATION;
       this.score.add(10);
       this.trashCombo = 0;
       this._spawnFloat(x, y, '+10 💧', '#4dd0e1');
@@ -675,7 +684,7 @@ export class Modulo4 extends GridCanvasGame {
     this.tools.use();
     for (const { r: nr, c: nc } of toWet) {
       this.grid[nr][nc].state    = 'wet';
-      this.grid[nr][nc].wetUntil = Date.now() + WET_DURATION + 2000;
+      this.grid[nr][nc].wetUntil = this.agora() + WET_DURATION + 2000;
     }
     const pts = toWet.length * 12;
     this.score.add(pts);
@@ -721,9 +730,9 @@ export class Modulo4 extends GridCanvasGame {
 
     if (cell.state === 'burned') {
       cell.state     = 'seed';
-      cell.seedUntil = Date.now() + Math.round(SEED_REGEN_TIME * 0.4);
+      cell.seedUntil = this.agora() + Math.round(SEED_REGEN_TIME * 0.4);
     } else {
-      cell.seedUntil = Date.now() + 2000;
+      cell.seedUntil = this.agora() + 2000;
     }
     this._spawnFloat(x, y, '🌱 Fertilizado!', '#4cde7f', 14);
     this.score.add(8);
@@ -740,7 +749,7 @@ export class Modulo4 extends GridCanvasGame {
   /* ─── DRAW ───────────────────────────────────────── */
   draw() {
     const ctx = this.ctx;
-    const now = Date.now();
+    const now = this.agora();
     const t   = now / 1000;
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 

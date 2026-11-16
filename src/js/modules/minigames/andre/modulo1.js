@@ -11,11 +11,12 @@ import {
   MissionSystem,
   emojiSprite,
 } from '../gamekit.js';
+import { sprite, imagens } from '../shell/sprites.js';
+import '../../../../css/components/minigame-andre-1.css';
 
 /* ═══════════════════════════════════════════════════════════════════════
    Constantes de gameplay
    ═══════════════════════════════════════════════════════════════════════ */
-const ASSETS_PATH   = '/assets/generated/cutouts/';
 const THROW_FRAMES  = 52;   // frames do voo até a lixeira (~0.87 s a 60 fps)
 const RESULT_FRAMES = 58;   // frames de pausa pós-avaliação
 const WIN_SCORE     = 60;
@@ -30,28 +31,28 @@ const TRASH_DEFS = [
   // ── Plástico ────────────────────────────────────────────────────────
   {
     id: 'plastic-pet',
-    src: 'waste-plastic-pet.png',
+    src: 'waste-plastic-pet',
     label: 'Garrafa PET',
     correctBin: 'plastic',
     emoji: '🍶',
   },
   {
     id: 'microplastic',
-    src: 'waste-microplastic.png',
+    src: 'waste-microplastic',
     label: 'Microplástico',
     correctBin: 'plastic',
     emoji: '🔵',
   },
   {
     id: 'plastic-bag',
-    src: 'waste-plastic-bag.png',
+    src: 'waste-plastic-bag',
     label: 'Sacola Plástica',
     correctBin: 'plastic',
     emoji: '🛍️',
   },
   {
     id: 'styrofoam',
-    src: 'waste-styrofoam.png',
+    src: 'waste-styrofoam',
     label: 'Isopor',
     correctBin: 'plastic',
     emoji: '🥤',
@@ -60,14 +61,14 @@ const TRASH_DEFS = [
   // ── Papel / Papelão ─────────────────────────────────────────────────
   {
     id: 'newspaper',
-    src: 'waste-paper-newspaper.png',
+    src: 'waste-paper-newspaper',
     label: 'Jornal',
     correctBin: 'paper',
     emoji: '📰',
   },
   {
     id: 'cardboard',
-    src: 'waste-cardboard.png',
+    src: 'waste-cardboard',
     label: 'Papelão',
     correctBin: 'paper',
     emoji: '📦',
@@ -76,21 +77,21 @@ const TRASH_DEFS = [
   // ── Metal / Vidro ───────────────────────────────────────────────────
   {
     id: 'glass-bottle',
-    src: 'waste-glass-jar.png',
+    src: 'waste-glass-jar',
     label: 'Garrafa de Vidro',
     correctBin: 'glass',
     emoji: '🍾',
   },
   {
     id: 'aluminum-can',
-    src: 'waste-metal-can.png',
+    src: 'waste-metal-can',
     label: 'Lata de Alumínio',
     correctBin: 'metal',
     emoji: '🥫',
   },
   {
     id: 'oil-can',
-    src: 'waste-oil-can.png',
+    src: 'waste-oil-can',
     label: 'Lata de Óleo',
     correctBin: 'metal',
     emoji: '🛢️',
@@ -99,35 +100,35 @@ const TRASH_DEFS = [
   // ── Rejeito ────────────────────────────────────────────────────────
   {
     id: 'fishing-net',
-    src: 'waste-fishing-net.png',
+    src: 'waste-fishing-net',
     label: 'Rede de Pesca',
     correctBin: 'trash',
     emoji: '🪝',
   },
   {
     id: 'sponge',
-    src: 'waste-sponge.png',
+    src: 'waste-sponge',
     label: 'Esponja',
     correctBin: 'trash',
     emoji: '🧽',
   },
   {
     id: 'banana-peel',
-    src: 'waste-banana-peel.png',
+    src: 'waste-banana-peel',
     label: 'Casca de Banana',
     correctBin: 'organic',
     emoji: '🍌',
   },
   {
     id: 'apple-core',
-    src: 'waste-apple-core.png',
+    src: 'waste-apple-core',
     label: 'Caroço de Maçã',
     correctBin: 'organic',
     emoji: '🍎',
   },
   {
     id: 'eggshell',
-    src: 'waste-eggshell.png',
+    src: 'waste-eggshell',
     label: 'Casca de Ovo',
     correctBin: 'organic',
     emoji: '🥚',
@@ -139,13 +140,19 @@ const TRASH_DEFS = [
    ─────────────────────────────────────────────────────────────────────── */
 /** @type {Array<{id:string, src:string, label:string, emoji:string, color:string, hoverColor:string}>} */
 const BIN_DEFS = [
-  { id: 'paper',   src: 'bin-paper.png',   label: 'Papel',       emoji: '📰', color: '#1565c0', hoverColor: '#42a5f5' },
-  { id: 'plastic', src: 'bin-plastic.png', label: 'Plástico',    emoji: '♻️', color: '#c62828', hoverColor: '#ef9a9a' },
-  { id: 'metal',   src: 'bin-metal.png',   label: 'Metal',       emoji: '🔩', color: '#424242', hoverColor: '#90a4ae' },
-  { id: 'glass',   src: 'bin-glass.png',   label: 'Vidro',       emoji: '🍷', color: '#4dad65', hoverColor: '#78909c' },
-  { id: 'trash',   src: 'bin-trash.png',   label: 'Rejeito',     emoji: '🗑️', color: '#191c1d', hoverColor: '#78909c' },
-  { id: 'organic', src: 'bin-organic.png', label: 'Orgânico',    emoji: '🍒', color: '#ad6200', hoverColor: '#78909c' },
+  { id: 'paper',   src: 'bin-paper',   label: 'Papel',       emoji: '📰', color: '#1565c0', hoverColor: '#42a5f5' },
+  { id: 'plastic', src: 'bin-plastic', label: 'Plástico',    emoji: '♻️', color: '#c62828', hoverColor: '#ef9a9a' },
+  { id: 'metal',   src: 'bin-metal',   label: 'Metal',       emoji: '🔩', color: '#424242', hoverColor: '#90a4ae' },
+  { id: 'glass',   src: 'bin-glass',   label: 'Vidro',       emoji: '🍷', color: '#4dad65', hoverColor: '#78909c' },
+  { id: 'trash',   src: 'bin-trash',   label: 'Rejeito',     emoji: '🗑️', color: '#191c1d', hoverColor: '#78909c' },
+  { id: 'organic', src: 'bin-organic', label: 'Orgânico',    emoji: '🍒', color: '#ad6200', hoverColor: '#78909c' },
 ];
+
+/* O jogo só começa com todos os sprites já decodificados. */
+export const MANIFESTO = {
+  essenciais: imagens([...TRASH_DEFS, ...BIN_DEFS].map((d) => d.src)),
+  opcionais: [{ tipo: 'fonte', familia: 'Outfit', peso: 700 }],
+};
 
 /* ── Missões ─────────────────────────────────────────────────────────── */
 const MISSION_DEFS = [
@@ -208,9 +215,10 @@ export class Modulo1 extends CanvasMinigame {
 
   _loadImage(src) {
     if (!this._imgs[src]) {
-      const img = new Image();
-      img.src   = ASSETS_PATH + src;
-      this._imgs[src] = img;
+      // O shell entrega a imagem já decodificada. Fora dele (um teste solto,
+      // por exemplo) a imagem é pedida aqui e o emoji cobre até ela chegar.
+      this._imgs[src] = this.recursos?.imagem(sprite(src))
+        ?? Object.assign(new Image(), { src: sprite(src) });
     }
     return this._imgs[src];
   }
@@ -266,8 +274,10 @@ export class Modulo1 extends CanvasMinigame {
     };
   }
 
-  /* ── Start ──────────────────────────────────────────────────────── */
-  start() {
+  /* ── Montagem ───────────────────────────────────────────────────── */
+  // Deixa a tela, os controles e o primeiro resíduo prontos, sem contar tempo.
+  // O shell chama antes de liberar o botão "Jogar".
+  montar() {
     const best = this._store.getInt('best_score', 0);
 
     this.container.innerHTML = `
@@ -348,8 +358,15 @@ export class Modulo1 extends CanvasMinigame {
 
     this.hud.setVisible('bestWrap', this.score.bestScore > 0);
     this.hud.setText('best', this.score.bestScore);
-    this.gameActive = true;
     this._spawnNextItem();
+    this.draw();
+    this._montado = true;
+  }
+
+  /* ── Start ──────────────────────────────────────────────────────── */
+  start() {
+    if (!this._montado) this.montar();
+    this.gameActive = true;
     this.timer.start();
     this.missions.start();
     this.gameLoop();

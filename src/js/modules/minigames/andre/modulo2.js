@@ -17,11 +17,12 @@ import {
   MissionSystem,
   emojiSprite,
 } from '../gamekit.js';
+import { sprite, imagens } from '../shell/sprites.js';
+import '../../../../css/components/minigame-andre-2.css';
 
 /* ═══════════════════════════════════════════════════════════════════════
    Constantes
    ═══════════════════════════════════════════════════════════════════════ */
-const ASSETS_PATH   = '/assets/generated/cutouts/';
 const TOTAL_SECONDS = 50;
 const WIN_SCORE     = 60;
 const FLY_FRAMES    = 50;   // frames da animação Bézier até a lixeira
@@ -48,57 +49,57 @@ const WAVE_DEFS = [
 const EWASTE_DEFS = [
   // ── Eletrônico ────────────────────────────────────────────────
   {
-    id: 'smartphone', src: 'waste-smartphone.png',
+    id: 'smartphone', src: 'waste-smartphone',
     label: 'Smartphone',       correctBin: 'eletronic',
     emoji: '📱',
     toxicAlert: '⚠️ Contém ouro, cobre e cobalto, muito valiosos para reciclar!',
   },
   {
-    id: 'monitor', src: 'waste-tv.png',
+    id: 'monitor', src: 'waste-tv',
     label: 'Monitor',           correctBin: 'eletronic',
     emoji: '🖥️',
     toxicAlert: '🔵 Telas antigas contêm chumbo: jamais quebre ou incinere!',
   },
   {
-    id: 'headphones', src: 'waste-headphones.png',
+    id: 'headphones', src: 'waste-headphones',
     label: 'Fone de Ouvido',    correctBin: 'eletronic',
     emoji: '🎧',
     toxicAlert: '🔩 Metais raros nos ímãs: a reciclagem recupera neodímio.',
   },
   {
-    id: 'charger', src: 'waste-charger.png',
+    id: 'charger', src: 'waste-charger',
     label: 'Carregador/Cabo',   correctBin: 'eletronic',
     emoji: '⚡',
     toxicAlert: '♻️ Carcaça plástica → separar do fio metálico antes de reciclar.',
   },
   {
-    id: 'keyboard', src: 'waste-keyboard.png',
+    id: 'keyboard', src: 'waste-keyboard',
     label: 'Teclado',           correctBin: 'eletronic',
     emoji: '⌨️',
     toxicAlert: '🛍️ Plástico ABS do teclado é reciclável: não jogue no lixo!',
   },
   // ── Resíduo Perigoso ────────────────────────────────────────────────
   {
-    id: 'battery', src: 'waste-battery.png',
+    id: 'battery', src: 'waste-battery',
     label: 'Bateria',           correctBin: 'hazard',
     emoji: '🔋',
     toxicAlert: '🔴 Cádmio e lítio contaminam o solo por séculos: descarte especial!',
   },
   {
-    id: 'pesticide', src: 'waste-pesticide-bottle.png',
+    id: 'pesticide', src: 'waste-pesticide-bottle',
     label: 'Pesticida',           correctBin: 'hazard',
     emoji: '🧪',
     toxicAlert: '🔴 Pesticidas contaminam o solo e a água: descarte especial!',
   },
   // ── Metal ────────────────────────────────────────────────
   {
-    id: 'can', src: 'waste-metal-can.png',
+    id: 'can', src: 'waste-metal-can',
     label: 'Lata de Metal',           correctBin: 'metal',
     emoji: '🥫',
     toxicAlert: '♻️ Latas de metal são altamente recicláveis: descarte no coletor certo!',
   },
   {
-    id: 'nail', src: 'waste-nail.png',
+    id: 'nail', src: 'waste-nail',
     label: 'Prego',           correctBin: 'metal',
     emoji: '🔩',
     toxicAlert: '♻️ Pregos são feitos de aço, que é altamente reciclável!',
@@ -108,12 +109,18 @@ const EWASTE_DEFS = [
 /* ── 3 Lixeiras ─────────────────────────────────────────────────────── */
 /** @type {Array<{id:string, src:string, label:string, emoji:string, color:string, hoverColor:string}>} */
 const BIN_DEFS = [
-  { id: 'metal',     src: 'bin-metal.png',  label: 'Metal',              emoji: '🔩', color: '#37474f', hoverColor: '#78909c' },
-  { id: 'eletronic', src: 'bin-trash.png',  label: 'Resíduo Eletrônico', emoji: '🪫', color: '#1a6e36', hoverColor: '#8abd9b' },
-  { id: 'hazard',    src: 'bin-hazard.png', label: 'Resíduo Perigoso',   emoji: '☣️', color: '#ffa622', hoverColor: '#ecc07e' },
+  { id: 'metal',     src: 'bin-metal',  label: 'Metal',              emoji: '🔩', color: '#37474f', hoverColor: '#78909c' },
+  { id: 'eletronic', src: 'bin-trash',  label: 'Resíduo Eletrônico', emoji: '🪫', color: '#1a6e36', hoverColor: '#8abd9b' },
+  { id: 'hazard',    src: 'bin-hazard', label: 'Resíduo Perigoso',   emoji: '☣️', color: '#ffa622', hoverColor: '#ecc07e' },
 ];
 
 /* ── Fatos educativos (exibidos entre ondas) ──────────────────────────── */
+/* O jogo só começa com todos os sprites já decodificados. */
+export const MANIFESTO = {
+  essenciais: imagens([...EWASTE_DEFS, ...BIN_DEFS].map((d) => d.src)),
+  opcionais: [{ tipo: 'fonte', familia: 'Outfit', peso: 700 }],
+};
+
 const EWASTE_FACTS = [
   'Em 2022, o mundo gerou 62 milhões de toneladas de resíduos eletrônicos, um recorde (GEM 2024).',
   'Apenas 22% dos resíduos eletrônicos do mundo são reciclados formalmente (GEM 2024).',
@@ -192,9 +199,10 @@ export class Modulo2 extends CanvasMinigame {
   /* ── Assets ─────────────────────────────────────────────────────── */
   _loadImage(src) {
     if (!this._imgs[src]) {
-      const img = new Image();
-      img.src   = ASSETS_PATH + src;
-      this._imgs[src] = img;
+      // O shell entrega a imagem já decodificada. Fora dele a imagem é
+      // pedida aqui e o emoji cobre até ela chegar.
+      this._imgs[src] = this.recursos?.imagem(sprite(src))
+        ?? Object.assign(new Image(), { src: sprite(src) });
     }
     return this._imgs[src];
   }
@@ -263,8 +271,10 @@ export class Modulo2 extends CanvasMinigame {
     return bins[0].y - 20;
   }
 
-  /* ── Start ──────────────────────────────────────────────────────── */
-  start() {
+  /* ── Montagem ───────────────────────────────────────────────────── */
+  // Deixa a tela, os controles e o primeiro resíduo prontos, sem contar tempo.
+  // O shell chama antes de liberar o botão "Jogar".
+  montar() {
     const best = this._store.getInt('best_score', 0);
 
     this.container.innerHTML = `
@@ -353,9 +363,16 @@ export class Modulo2 extends CanvasMinigame {
     this.fallSpeed   = WAVE_DEFS[0].fallSpeed;
     this.pickFrames  = WAVE_DEFS[0].pickFrames;
     this.factIndex   = Math.floor(Math.random() * EWASTE_FACTS.length);
-    this.gameActive  = true;
 
     this._spawnNextItem();
+    this.draw();
+    this._montado = true;
+  }
+
+  /* ── Start ──────────────────────────────────────────────────────── */
+  start() {
+    if (!this._montado) this.montar();
+    this.gameActive  = true;
     this.timer.start();
     this.missions.start();
     this.waves.start();

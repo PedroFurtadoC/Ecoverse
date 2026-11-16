@@ -11,6 +11,7 @@ import {
   InputController,
   emojiSprite,
 } from '../gamekit.js';
+import '../../../../css/components/minigame-pedro_borges-5.css';
 
 /* ═══════════════════════════════════════════════════════════
    Constantes
@@ -88,7 +89,9 @@ export class Modulo5 extends PlatformMinigame {
 
   /* ── Ciclo de vida ────────────────────────────────── */
 
-  start() {
+  // Deixa o recife, o mergulhador e os controles prontos, sem contar tempo.
+  // O shell chama antes de liberar o botão "Jogar".
+  montar() {
     const best = this._store.getInt('best_score', 0);
 
     this.container.innerHTML = `
@@ -143,6 +146,12 @@ export class Modulo5 extends PlatformMinigame {
     this.spawnPlatforms();
     this._spawnInitialEnemies();
 
+    this.draw();
+    this._montado = true;
+  }
+
+  start() {
+    if (!this._montado) this.montar();
     this.gameActive = true;
     this.timer.start();
     this.gameLoop();

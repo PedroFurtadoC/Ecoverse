@@ -41,7 +41,7 @@ As fotos das missões (`public/assets/photo-*`) e a textura do globo (`public/as
 
 As fotos do Commons foram recortadas para 840 × 480 pixels, sem outra alteração. As versões recortadas seguem a mesma licença do original: quem reaproveitar uma delas precisa manter o crédito e a licença. A textura é a mesma que acompanha os exemplos do three-globe, reduzida para 4096 × 2048, e a NASA pede o crédito ao NASA Earth Observatory.
 
-Os sprites e as ilustrações de `public/assets/generated/` e de `design/` foram feitos para o projeto.
+Os sprites e as ilustrações de `public/assets/sprites/` e de `design/` foram feitos para o projeto.
 
 ## Forks
 

@@ -1,4 +1,4 @@
-import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, lerSave, lerHud } from './apoio/base.js';
+import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, sairDoJogo, lerSave, lerHud } from './apoio/base.js';
 
 const JOGOS = [
   { missao: 1, titulo: 'Amazônia' },
@@ -13,7 +13,7 @@ const JOGOS = [
 
 test.describe('minigames: abrem, rodam e fecham', () => {
   for (const { missao, titulo } of JOGOS) {
-    test(`missão ${missao} (${titulo}) abre, roda sem erro e sai pelo Esc`, async ({ page }) => {
+    test(`missão ${missao} (${titulo}) abre, roda sem erro, pausa no Esc e sai`, async ({ page }) => {
       await abrirSite(page, { dev: true });
       await abrirCardDaMissao(page, missao);
       await iniciarMissao(page);
@@ -23,7 +23,11 @@ test.describe('minigames: abrem, rodam e fecham', () => {
       await page.waitForTimeout(2000);
 
       await page.keyboard.press('Escape');
-      await expect(page.locator('#minigame-container')).not.toHaveClass(/active/);
+      await expect(page.locator('#mg-continuar')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#mg-cena')).toBeHidden();
+
+      await sairDoJogo(page);
     });
   }
 
@@ -32,8 +36,7 @@ test.describe('minigames: abrem, rodam e fecham', () => {
     await abrirCardDaMissao(page, 1);
     await expect(page.locator('#mission-cost')).toHaveText('Grátis (modo dev)');
     await iniciarMissao(page);
-    await page.locator('#mg-exit-btn').click();
-    await expect(page.locator('#minigame-container')).not.toHaveClass(/active/);
+    await sairDoJogo(page);
     expect(await lerHud(page)).toEqual({ energia: 3, moedas: 0, missoes: '0/8' });
     expect((await lerSave(page))?.completed ?? []).toEqual([]);
   });
@@ -43,7 +46,7 @@ test.describe('minigames: abrem, rodam e fecham', () => {
     await abrirCardDaMissao(page, 1);
     await iniciarMissao(page);
     await expect(page.locator('#hud-energy')).toHaveText('2');
-    await page.locator('#mg-exit-btn').click();
+    await sairDoJogo(page);
     await expect(page.locator('#hud-energy')).toHaveText('3');
     await expect(page.locator('.toast')).toContainText('Energia devolvida');
     expect((await lerSave(page)).energy).toBe(3);
@@ -54,6 +57,7 @@ test.describe('minigames: abrem, rodam e fecham', () => {
     await page.keyboard.type('eco');
     await expect(page.locator('#minigame-container')).toHaveClass(/active/);
     await expect(page.locator('#mg-title')).toHaveText('Triagem relâmpago');
+    await expect(page.locator('#mg-jogar')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('#minigame-container')).not.toHaveClass(/active/);
   });

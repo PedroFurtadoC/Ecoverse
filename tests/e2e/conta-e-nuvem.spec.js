@@ -1,4 +1,4 @@
-import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, lerSave, lerHud } from './apoio/base.js';
+import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, sairDoJogo, lerSave, lerHud } from './apoio/base.js';
 import { sessaoFalsa, mockNuvem } from './apoio/nuvem.js';
 
 const linhaDaNuvem = (userId, extra = {}) => ({
@@ -128,7 +128,7 @@ test.describe('com conta', () => {
     await abrirSite(page, { extras: { [sessao.chave]: sessao.valor } });
     await abrirCardDaMissao(page, 1);
     await iniciarMissao(page);
-    await page.locator('#mg-exit-btn').click();
+    await sairDoJogo(page);
     await expect(page.locator('#hud-energy')).toHaveText('3');
 
     await page.waitForTimeout(3500);
@@ -146,7 +146,7 @@ test.describe('com conta', () => {
     const antes = nuvem.gravacoes.length;
     await abrirCardDaMissao(page, 2);
     await iniciarMissao(page);
-    await page.locator('#mg-exit-btn').click();
+    await sairDoJogo(page);
 
     await expect.poll(() => nuvem.gravacoes.length, { timeout: 8000 }).toBe(antes + 1);
     const gravado = nuvem.gravacoes.at(-1);

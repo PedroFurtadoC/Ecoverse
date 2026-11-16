@@ -239,21 +239,34 @@
       id="minigame-container"
       role="dialog"
       aria-modal="true"
-      aria-label="Minigame em andamento"
+      aria-labelledby="mg-title"
     >
-      <button
-        type="button"
-        class="mg-exit"
-        id="mg-exit-btn"
-        aria-label="Voltar ao globo (sai do minigame)"
-      >
-        <span class="mg-exit__icon" aria-hidden="true">←</span>
-        <span class="mg-exit__label">Voltar</span>
-      </button>
-      <header class="mg-header">
+      <header class="mg-barra">
+        <button
+          type="button"
+          class="mg-exit"
+          id="mg-exit-btn"
+          aria-label="Sair do jogo e voltar ao globo"
+        >
+          <span class="mg-exit__icon" aria-hidden="true">←</span>
+          <span class="mg-exit__label">Voltar</span>
+        </button>
         <h2 class="mg-title" id="mg-title"></h2>
+        <button
+          type="button"
+          class="mg-exit mg-pausa"
+          id="mg-pause-btn"
+          aria-label="Pausar o jogo"
+          hidden
+        >
+          <span class="mg-exit__icon" aria-hidden="true">⏸</span>
+          <span class="mg-exit__label">Pausar</span>
+        </button>
       </header>
-      <div class="mg-grid" id="mg-grid"></div>
+      <div class="mg-palco">
+        <div class="mg-grid" id="mg-grid" tabindex="-1"></div>
+        <div class="mg-cena" id="mg-cena" hidden></div>
+      </div>
     </div>
 
     <section

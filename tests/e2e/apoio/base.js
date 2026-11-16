@@ -94,9 +94,26 @@ export async function abrirCardDaMissao(page, missao) {
   await expect(page.locator('#mission-title')).not.toHaveText('Missão');
 }
 
-export async function iniciarMissao(page) {
+// Aperta "Iniciar Missão", espera o jogo carregar e aperta "Jogar". Com
+// jogar: false, para na tela de pronto, antes de a partida começar.
+export async function iniciarMissao(page, { jogar = true } = {}) {
   await page.locator('#btn-start-mission').click();
   await expect(page.locator('#minigame-container')).toHaveClass(/active/);
+  await expect(page.locator('#mg-jogar')).toBeVisible({ timeout: 30_000 });
+  if (!jogar) return;
+  await page.locator('#mg-jogar').click();
+  await expect(page.locator('#mg-cena')).toBeHidden();
+}
+
+// Sai de uma partida em andamento: o Voltar pausa, e a saída fica na pausa.
+export async function sairDoJogo(page) {
+  await page.locator('#mg-exit-btn').click();
+  await page.locator('#mg-sair-da-partida').click();
+  await expect(page.locator('#minigame-container')).not.toHaveClass(/active/);
+}
+
+export function estadoDoJogo(page) {
+  return page.evaluate(() => document.getElementById('mg-cena').dataset.cena ?? 'jogando');
 }
 
 export async function lerSave(page) {

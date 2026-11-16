@@ -6,9 +6,9 @@
 
 **Contexto:** a Mata Atlântica perdeu cerca de 88% da cobertura original (SOS Mata Atlântica) e abastece de água ~70% da população brasileira. Encostas urbanas com descarte irregular contaminam nascentes e contribuem para deslizamentos na temporada de chuva.
 
-**Sprites disponíveis em `public/assets/generated/cutouts/`:**
-- `waste-plastic-pet.png`, `waste-cardboard.png`, `waste-glass-jar.png`, `waste-banana-peel.png`
-- `bin-paper.png`, `bin-plastic.png`, `bin-glass.png`, `bin-organic.png`, `bin-trash.png`
+**Sprites disponíveis em `public/assets/sprites/` (recortes de origem em `design/sprites-recortados/`):**
+- `waste-plastic-pet`, `waste-cardboard`, `waste-glass-jar`, `waste-banana-peel`
+- `bin-paper`, `bin-plastic`, `bin-glass`, `bin-organic`, `bin-trash`
 
 Se precisar de algo que não existe (encosta, nascente, indicador de chuva etc.), me avisa.
 
@@ -16,8 +16,8 @@ Se precisar de algo que não existe (encosta, nascente, indicador de chuva etc.)
 
 **Contexto:** os manguezais filtram poluição costeira e absorvem cerca de 4× mais carbono que florestas terrestres por hectare. Em Bornéu, a indústria de óleo de palma e o descarte urbano descontrolado os sufocam com plástico e efluentes.
 
-**Sprites disponíveis em `public/assets/generated/cutouts/`:**
-- `waste-plastic-pet.png`, `waste-microplastic.png`, `waste-pesticide-bottle.png`
-- `bin-plastic.png`, `bin-trash.png`
+**Sprites disponíveis em `public/assets/sprites/` (recortes de origem em `design/sprites-recortados/`):**
+- `waste-plastic-pet`, `waste-microplastic`, `waste-pesticide-bottle`
+- `bin-plastic`, `bin-trash`
 
 Mecânica, narrativa e dificuldade ficam a seu critério. Se quiser brainstorm, me chama.

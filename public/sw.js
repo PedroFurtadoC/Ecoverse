@@ -1,11 +1,12 @@
 // Service worker do Ecoverse: cache mínimo para a segunda visita abrir rápido.
 // JS e CSS do build têm hash no nome, então podem sair direto do cache.
-// Imagens, ícones e manifesto não têm hash: saem do cache e são atualizados em
-// segundo plano, assim uma imagem trocada aparece já na visita seguinte.
+// Imagens, sprites, ícones e manifesto não têm hash: saem do cache e são
+// atualizados em segundo plano, assim uma imagem trocada aparece já na visita
+// seguinte.
 // A página sempre vem da rede; sem internet, abre a última cópia que deu certo.
 // Supabase e outras origens passam direto, sem cache.
 
-const CACHE_VERSION = 'ecoverse-v2';
+const CACHE_VERSION = 'ecoverse-v3';
 const PAGE_KEY = '/';
 const BUILD_PATTERN = /^\/assets\/[^/]+\.(js|css)$/;
 const STATIC_PATTERNS = [
@@ -21,21 +22,19 @@ self.addEventListener('install', (event) => {
 
 // Na primeira visita a página carrega antes de o service worker existir, então
 // nada passa por ele. Para o site abrir sem internet já depois dessa visita, a
-// instalação guarda a página, os arquivos que ela pede e os pedaços de JS que
-// esses arquivos carregam depois (o globo vem num arquivo separado).
+// instalação guarda a página e todo o JavaScript e CSS do build. A lista vem
+// de offline.json, gerado no build, e inclui o globo e o código de cada
+// minigame, que a página só pede quando a missão abre.
 async function savePageAndBuild() {
   const cache = await caches.open(CACHE_VERSION);
   const page = await fetch(PAGE_KEY);
   if (!page.ok) return;
-  const html = await page.clone().text();
   await cache.put(PAGE_KEY, page);
 
-  const files = new Set([...html.matchAll(/(?:src|href)="\/?(assets\/[^"]+)"/g)].map((m) => '/' + m[1]));
-  for (const file of [...files].filter((f) => f.endsWith('.js'))) {
-    const js = await fetch(file).then((r) => r.text());
-    for (const m of js.matchAll(/["'`]\.\/([\w-]+\.js)["'`]/g)) files.add('/assets/' + m[1]);
-  }
-  await Promise.all([...files].map((file) => cache.add(file).catch(() => {})));
+  const lista = await fetch('/offline.json', { cache: 'no-store' });
+  if (!lista.ok) return;
+  const { arquivos } = await lista.json();
+  await Promise.all(arquivos.map((arquivo) => cache.add(arquivo).catch(() => {})));
 }
 
 self.addEventListener('activate', (event) => {

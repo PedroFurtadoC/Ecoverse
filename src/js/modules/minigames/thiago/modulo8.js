@@ -1,6 +1,14 @@
 // Missão 8: Trilhas e mineração na Cordilheira dos Andes.
 // Mecânica: sobrevivência (endurance) com triagem de resíduos por arrastar.
 
+import { criarRelogio } from '../shell/relogio.js';
+import '../../../../css/components/minigame-thiago-7.css';
+import '../../../../css/components/minigame-thiago-8.css';
+
+export const MANIFESTO = {
+  opcionais: [{ tipo: 'fonte', familia: 'Outfit', peso: 700 }],
+};
+
 export class Modulo8 {
   constructor(container, onGameEnd) {
     this.container = container;
@@ -21,42 +29,24 @@ export class Modulo8 {
     this.handlePointerMove = this.handlePointerMove.bind(this);
     this.handlePointerUp = this.handlePointerUp.bind(this);
     this.handlePointerCancel = this.handlePointerUp.bind(this);
+    // Tempo da partida: para na pausa, e os timers do jogo contam por ele.
+    this.relogio = criarRelogio();
+    this.pausado = false;
+    this.quadro = null;
   }
 
-  start() { this.showStartScreen(); }
-
-  showStartScreen() {
-    this.container.innerHTML = `
-      <div class="thiago-8-wrapper">
-        <button id="t8-exit-btn" class="thiago-8-btn--exit">Sair da Missão</button>
-        <div class="thiago-8-container">
-          <div class="thiago-8-overlay" style="display: flex;">
-            <h2>Andes: Escalada Limpa</h2>
-            <p>O turismo de altitude está poluindo a Cordilheira!</p>
-            <p style="font-size: 0.9em; margin: 10px 0;"><strong>Resista o máximo de tempo</strong> separando os resíduos nos coletores certos.</p>
-            <div style="display: flex; gap: 15px; justify-content: center; margin: 15px 0;">
-               <span style="color: #ef4444; font-weight: bold;">🔴 Plástico</span>
-               <span style="color: #f59e0b; font-weight: bold;">🟡 Metal</span>
-               <span style="color: #c69c7b; font-weight: bold;">🟤 Orgânico</span>
-            </div>
-            <p style="color: #60a5fa; font-weight: bold;">Resíduos acumulados na neve poluem a montanha rapidamente.</p>
-            <button class="thiago-8-btn" id="t8-start-btn">Iniciar escalada</button>
-          </div>
-        </div>
-      </div>
-    `;
-    this.container.querySelector('#t8-exit-btn').onclick = () => this.onGameEnd({ success: false, finalScore: 0, quit: true });
-    this.container.querySelector('#t8-start-btn').onclick = () => this.initGame();
-  }
-
-  initGame() {
+  // Monta a montanha, os coletores e o placar, sem começar a contar. O shell
+  // chama antes de liberar o botão "Jogar"; o "Tentar Novamente" chama para
+  // recomeçar.
+  montar() {
+    // Timers da partida anterior não podem alcançar a nova.
+    this.relogio.limpar();
+    this.gameActive = false;
     this.score = 0; this.health = 100; this.combo = 0; this.multiplier = 1;
     this.items = []; this.draggedItem = null; this.survivalTime = 0;
-    this.startTime = performance.now();
 
     this.container.innerHTML = `
       <div class="thiago-8-wrapper">
-        <button id="t8-exit-btn" class="thiago-8-btn--exit">Sair da Missão</button>
         <div class="thiago-8-container" style="touch-action: none;">
 
           <div class="thiago-8-mountains"></div>
@@ -81,11 +71,6 @@ export class Modulo8 {
       </div>
     `;
 
-    this.container.querySelector('#t8-exit-btn').onclick = () => {
-      this.gameActive = false;
-      this.onGameEnd({ success: false, finalScore: this.score, quit: true });
-    };
-
     this.gameArea = this.container.querySelector('#t8-game-area');
     this.scoreEl = this.container.querySelector('#t8-score');
     this.timeEl = this.container.querySelector('#t8-time');
@@ -103,11 +88,19 @@ export class Modulo8 {
     target.addEventListener('pointercancel', this.handlePointerCancel);
 
     for (let i = 0; i < 20; i++) this.createSnowflake();
+    // O tempo só começa a correr no start().
+    this.relogio.pausar();
+    this._montado = true;
+  }
 
+  start() {
+    if (!this._montado) this.montar();
+    this._montado = false;
+    this.relogio.retomar();
     this.gameActive = true;
-    this.lastTime = performance.now();
+    this.startTime = this.lastTime = this.relogio.agora();
     this.spawnTimer = 0;
-    requestAnimationFrame(this.boundLoop);
+    this.quadro = requestAnimationFrame(this.boundLoop);
   }
 
   createSnowflake() {
@@ -121,11 +114,12 @@ export class Modulo8 {
     snow.style.setProperty('--tx', (Math.random() - 0.5) * 100 + 'px');
     snow.style.setProperty('--d', duration + 's');
     this.snowContainer.appendChild(snow);
-    setTimeout(() => { if(snow.parentNode) snow.remove(); }, duration * 1000);
+    this.relogio.depois(() => { if(snow.parentNode) snow.remove(); }, duration * 1000);
   }
 
-  gameLoop(now) {
-    if (!this.gameActive) return;
+  gameLoop() {
+    if (!this.gameActive || this.pausado) return;
+    const now = this.relogio.agora();
     const dt = Math.min(now - this.lastTime, 100);
     this.lastTime = now;
 
@@ -160,7 +154,7 @@ export class Modulo8 {
       this.takeDamage(trashOnGround * 0.04 * damageMultiplier * (dt / 16.67), true);
     }
 
-    requestAnimationFrame(this.boundLoop);
+    if (this.gameActive) this.quadro = requestAnimationFrame(this.boundLoop);
   }
 
   spawnTouristAndTrash() {
@@ -191,12 +185,12 @@ export class Modulo8 {
     this.gameArea.appendChild(tourist);
 
     const dropDelay = (duration * 1000) * (0.3 + Math.random() * 0.4);
-    setTimeout(() => {
+    this.relogio.depois(() => {
       if (!this.gameActive) return;
       this.spawnTrash(tourist.getBoundingClientRect());
     }, dropDelay);
 
-    setTimeout(() => { if(tourist.parentNode) tourist.remove(); }, duration * 1000);
+    this.relogio.depois(() => { if(tourist.parentNode) tourist.remove(); }, duration * 1000);
   }
 
   spawnTrash(touristRect) {
@@ -238,10 +232,10 @@ export class Modulo8 {
     el.style.willChange = 'transform';
     el.style.transform = `translate3d(0, -30px, 0) scale(0)`;
 
-    setTimeout(() => {
+    this.relogio.depois(() => {
       el.style.transform = `translate3d(${itemData.x}px, ${itemData.y}px, 0) scale(1) rotate(${Math.random() * 720}deg)`;
       itemData.onGround = true;
-      itemData.landedAt = performance.now();
+      itemData.landedAt = this.relogio.agora();
     }, 50);
 
     el.onpointerdown = (e) => this.handlePointerDown(e, itemData);
@@ -346,9 +340,9 @@ export class Modulo8 {
     if (idx > -1) this.items.splice(idx, 1);
 
     // Prevenção de Shift: Tiramos da pintura antes de remover do DOM
-    setTimeout(() => {
+    this.relogio.depois(() => {
       el.style.display = 'none';
-      setTimeout(() => { if (el.parentNode) el.remove(); }, 0);
+      this.relogio.depois(() => { if (el.parentNode) el.remove(); }, 0);
     }, 300);
   }
 
@@ -360,7 +354,7 @@ export class Modulo8 {
     pop.style.left = (x - rect.left) + 'px';
     pop.style.top = (y - rect.top) + 'px';
     this.container.appendChild(pop);
-    setTimeout(() => pop.remove(), 800);
+    this.relogio.depois(() => pop.remove(), 800);
   }
 
   updateComboUI() {
@@ -387,7 +381,7 @@ export class Modulo8 {
 
     if (!isContinuous && this.damageFlashEl) {
       this.damageFlashEl.classList.add('active');
-      setTimeout(() => this.damageFlashEl.classList.remove('active'), 120);
+      this.relogio.depois(() => this.damageFlashEl.classList.remove('active'), 120);
     }
 
     if (this.health <= 0) this.endGame();
@@ -399,7 +393,7 @@ export class Modulo8 {
     // Limpeza de arrays sem Reflows
     this.items.forEach(it => {
       it.el.style.display = 'none';
-      setTimeout(() => { if (it.el.parentNode) it.el.remove(); }, 0);
+      this.relogio.depois(() => { if (it.el.parentNode) it.el.remove(); }, 0);
     });
     this.items = [];
 
@@ -423,19 +417,32 @@ export class Modulo8 {
         </div>`;
       this.overlayEl.style.display = 'flex';
 
-      this.overlayEl.querySelector('#t8-retry').onclick = () => {
-        this.overlayEl.style.display = 'none';
-        this.initGame();
-      };
+      this.overlayEl.querySelector('#t8-retry').onclick = () => { this.montar(); this.start(); };
 
       this.overlayEl.querySelector('#t8-finish').onclick = () => this.onGameEnd({ success, finalScore: this.score });
     }
   }
 
-  // Chamado pelo shell quando o jogador sai no meio da partida, pelo botão
-  // Voltar ou pelo Esc. Derrubar a flag basta: o laço de animação checa ela
-  // logo na entrada e não reagenda o próximo frame.
+  // Pausa: o relógio da partida para, e com ele tudo o que estava agendado.
+  pause() {
+    if (this.pausado) return;
+    this.pausado = true;
+    this.relogio.pausar();
+    cancelAnimationFrame(this.quadro);
+  }
+
+  resume() {
+    if (!this.pausado) return;
+    this.pausado = false;
+    this.relogio.retomar();
+    this.lastTime = this.relogio.agora();
+    if (this.gameActive) this.quadro = requestAnimationFrame(this.boundLoop);
+  }
+
+  // Chamado pelo shell quando o jogador sai no meio da partida.
   destroy() {
     this.gameActive = false;
+    cancelAnimationFrame(this.quadro);
+    this.relogio.limpar();
   }
 }

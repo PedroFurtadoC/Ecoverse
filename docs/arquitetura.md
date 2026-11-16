@@ -17,11 +17,13 @@ Apoio: `src/js/services/` fala com o Supabase (auth, sync), `src/js/utils/` guar
    ↓
 [globo]  → marcadores HTML por missão; clicar abre modal
    ↓
-[modal-mission]  → "Iniciar" gasta energia, dispara minigame
+[modal-mission]  → abre já baixando o jogo; "Iniciar" gasta energia
    ↓
-[MiniGames.open(gameType, callback)]  → instancia ModuloN do dev
+[MiniGames.open(gameType, callback)]  → baixa o código e os recursos do jogo
    ↓
-[ModuloN.start()]  → joga, chama onGameEnd({success, perfect})
+[shell]  → carregando → pronto ("Jogar") → jogando ⇄ pausado
+   ↓
+[ModuloN]  → montar(), start(), e no fim onGameEnd({success, perfect})
    ↓
 [completeMission]  → credita moedas+CO₂, salva, planta árvores, atualiza globo
    ↓
@@ -29,6 +31,14 @@ Apoio: `src/js/services/` fala com o Supabase (auth, sync), `src/js/utils/` guar
 ```
 
 Em paralelo, o Pomodoro emite `EVENTS.REWARD` e `EVENTS.POMODORO_COMPLETE`: `main.js` escuta para atualizar HUD e plantar uma árvore aleatória.
+
+## Minigames
+
+Os oito minigames e a triagem escondida não entram no pacote inicial. `modules/minigames.js` é o orquestrador: baixa o arquivo do jogo com `import()` quando a missão abre, carrega o que o jogo declara no `MANIFESTO` e só então libera o botão "Jogar". Cada partida percorre o mesmo ciclo de vida (`minigames/shell/ciclo.js`), e passagem fora dele é recusada.
+
+A pasta `minigames/shell/` guarda o que é comum: `ciclo.js` (estados), `carregador.js` (recursos, progresso, falha e nova tentativa), `relogio.js` (o tempo da partida, que para na pausa), `registro.js` (uma entrada por jogo), `palco.js` (a interface: carregando, pronto, pausa e erro) e `sprites.js` (endereço dos sprites). O contrato completo está em [`src/js/modules/minigames/README.md`](../src/js/modules/minigames/README.md).
+
+Com um minigame na tela, o globo para de desenhar: ele fica escondido atrás do jogo, e a CPU e a placa de vídeo vão para a partida.
 
 ## Convenções
 
@@ -43,15 +53,18 @@ Em paralelo, o Pomodoro emite `EVENTS.REWARD` e `EVENTS.POMODORO_COMPLETE`: `mai
 
 ## Build
 
-`vite.config.js` separa `globe.gl` em chunk próprio (lazy-load via `import('globe.gl')` em `main.js`). Números da entrega atual, comprimidos:
+`vite.config.js` separa `globe.gl` em chunk próprio (lazy-load via `import('globe.gl')` em `main.js`), e cada minigame vira um chunk por causa do `import()` do registro. Números do build, comprimidos:
 
 | Arquivo | gzip | Quando carrega |
 | --- | --- | --- |
-| `index.html` | ~8,9 KB | sempre |
-| `index.css` | ~16 KB | sempre |
-| chunk do app | ~71 KB | sempre |
+| `index.html` | ~9 KB | sempre |
+| `index.css` | ~11 KB | sempre |
+| chunk do app | ~32 KB | sempre |
 | chunk do Supabase | ~57 KB | depois da tela de carregamento, se o login estiver configurado, para conferir se há sessão |
 | chunk do globo | ~519 KB | durante a tela de carregamento |
+| `gamekit` | ~9 KB | com o primeiro minigame feito em cima dele |
+| chunk de um minigame | 2 a 8 KB, mais o CSS dele | quando o card da missão abre |
+| sprites de um minigame | 4 a 65 KB cada (WebP) | quando o card da missão abre |
 | foto de uma missão | 75 a 155 KB (JPEG de 840 × 480, sem gzip) | ao abrir o card daquela missão |
 
 O globo carrega Three.js junto e por isso pesa. Fica fora do caminho crítico de propósito: a tela de carregamento aparece antes, e o download acontece enquanto ela está visível.
@@ -62,7 +75,9 @@ Target ES2020. Cobre 95%+ dos navegadores atuais.
 
 ## Offline
 
-`public/sw.js` só é registrado no build de produção. Na instalação, ele guarda a página, o JS, o CSS e o pedaço do globo (cache `ecoverse-v2`), então depois da primeira visita completa o site abre sem internet. Com rede, a página vem sempre do servidor; JS e CSS com hash saem do cache; imagens saem do cache e se atualizam em segundo plano. Login, ranking e sincronização dependem de conexão.
+`public/sw.js` só é registrado no build de produção. Na instalação, ele guarda a página e todo o JavaScript e CSS do build (cache `ecoverse-v3`). A lista vem de `offline.json`, que o `vite.config.js` gera a cada build, e inclui o globo e o código de todos os minigames. Alguns segundos depois de o globo aparecer, a página baixa em segundo plano os sprites dos jogos, um jogo por vez, e eles também ficam guardados; quem ligou a economia de dados fica de fora. Assim, depois da primeira visita completa, o site abre e as missões rodam sem internet.
+
+Com rede, a página vem sempre do servidor; JS e CSS com hash saem do cache; imagens saem do cache e se atualizam em segundo plano. Login, ranking e sincronização dependem de conexão.
 
 Ao mudar a estratégia de cache, troque o nome do cache em `sw.js` para o navegador descartar o antigo.
 

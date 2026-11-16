@@ -16,6 +16,7 @@ import {
   WaveSystem,
   emojiSprite,
 } from '../gamekit.js';
+import '../../../../css/components/minigame-felipe-3.css';
 
 /* ── Definições de ondas ────────────────────────── */
 // speedMult:   multiplicador da velocidade dos itens
@@ -65,7 +66,9 @@ export class Modulo3 extends CanvasMinigame {
     this._bgCacheW       = 0;
   }
 
-  start() {
+  // Deixa a tela e os controles prontos, sem contar tempo. O shell chama
+  // antes de liberar o botão "Jogar".
+  montar() {
     const bestScore = this._store.getInt('best_score', 0);
 
     this.container.innerHTML = `
@@ -149,6 +152,12 @@ export class Modulo3 extends CanvasMinigame {
     this.hud.setVisible('bestWrap', this.score.bestScore > 0);
     this.hud.setText('best', this.score.bestScore);
 
+    this.draw();
+    this._montado = true;
+  }
+
+  start() {
+    if (!this._montado) this.montar();
     this.gameActive = true;
     this.timer.start();
     this.missions.start();

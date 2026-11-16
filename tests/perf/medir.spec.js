@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { test, abrirSite, abrirCardDaMissao, iniciarMissao } from '../e2e/apoio/base.js';
+import { test, abrirSite, abrirCardDaMissao, iniciarMissao, sairDoJogo } from '../e2e/apoio/base.js';
 
 // MEDICAO dá nome à rodada (base, fase-2...), para comparar antes e depois.
 const RODADA = process.env.MEDICAO || 'base';
@@ -29,8 +29,9 @@ test('peso e fluidez de cada jogo num celular com CPU 4× mais lenta', async ({ 
     await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
     await page.route(/e2e\.supabase\.invalid/, (r) => r.abort());
     await abrirSite(page, { dev: true });
-    await abrirCardDaMissao(page, missao);
 
+    // O jogo começa a baixar quando o card da missão abre, então a contagem
+    // começa antes do card.
     const baixados = [];
     page.on('response', async (resposta) => {
       try {
@@ -38,6 +39,7 @@ test('peso e fluidez de cada jogo num celular com CPU 4× mais lenta', async ({ 
         baixados.push({ url: new URL(resposta.url()).pathname, bytes: corpo.length });
       } catch { /* resposta sem corpo */ }
     });
+    await abrirCardDaMissao(page, missao);
 
     const cdp = await contexto.newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
@@ -63,7 +65,8 @@ test('peso e fluidez de cada jogo num celular com CPU 4× mais lenta', async ({ 
     }), 6000);
 
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-    const imagens = baixados.filter((b) => /\.(png|jpe?g|webp|avif|svg)$/.test(b.url));
+    // A foto do card da missão não é do jogo.
+    const imagens = baixados.filter((b) => /\.(png|jpe?g|webp|avif|svg)$/.test(b.url) && !b.url.includes('/photo-'));
     linhas.push({
       missao,
       fps: Number(fluidez.fps.toFixed(1)),
@@ -99,7 +102,7 @@ test('capturas de cada jogo em quatro telas', async ({ browser }) => {
       await iniciarMissao(page);
       await page.waitForTimeout(2500);
       await page.screenshot({ path: path.join(pasta, `${tela.nome}-${missao}.png`) });
-      await page.keyboard.press('Escape');
+      await sairDoJogo(page);
     }
     await contexto.close();
   }
