@@ -15,6 +15,7 @@
 ## Checklist
 
 - [ ] `npm run build` passou sem erros
+- [ ] `npm test` e `npm run test:e2e` passaram
 - [ ] Testei em DevTools mobile (iPhone SE 320px e Galaxy S20)
 - [ ] Funciona com teclado (Tab + Enter/Space)
 - [ ] Sem `console.error` durante uso normal

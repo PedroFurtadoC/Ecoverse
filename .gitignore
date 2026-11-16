@@ -56,3 +56,8 @@ Questões para elaboração de dossiê INPI.docx
 # ficariam no histórico para sempre. A pasta também guarda o painel de outra
 # pesquisa usado como referência de formato, de outros autores e ainda inédito.
 conic/
+
+# Saídas dos testes
+dist-e2e/
+test-results/
+playwright-report/

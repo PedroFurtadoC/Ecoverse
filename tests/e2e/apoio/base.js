@@ -1,0 +1,112 @@
+import { test as base, expect } from '@playwright/test';
+
+export const SUPABASE_FALSO = 'https://e2e.supabase.invalid';
+export const CHAVE_DO_SAVE = 'ecoverse_save_v6';
+
+const FONTES_DO_GOOGLE = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
+
+// Todo teste roda com a rede cercada: só passa o próprio site. O Supabase é
+// falso e responde 503 até o teste registrar um mock; qualquer outro endereço
+// é barrado e faz o teste falhar. Assim nenhum teste encosta em serviço real.
+export const test = base.extend({
+  rede: [async ({ context }, use) => {
+    const barrados = [];
+    await context.route('**/*', (rota) => {
+      const url = rota.request().url();
+      if (url.startsWith('http://localhost:') || url.startsWith('data:') || url.startsWith('blob:')) return rota.continue();
+      if (FONTES_DO_GOOGLE.test(url)) return rota.fulfill({ status: 200, contentType: 'text/css', body: '' });
+      if (url.startsWith(SUPABASE_FALSO)) {
+        return rota.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"sem mock"}' });
+      }
+      barrados.push(url);
+      return rota.abort();
+    });
+    await use({ barrados });
+    expect(barrados, 'pedidos a endereços de fora').toEqual([]);
+  }, { auto: true }],
+
+  // Erros de JavaScript e de console derrubam o teste. Quem espera um erro
+  // (rede fora do ar, por exemplo) declara o padrão em tolerar.
+  erros: [async ({ page }, use) => {
+    const vistos = [];
+    const tolerados = [/e2e\.supabase\.invalid/, /status of 503/];
+    page.on('pageerror', (erro) => vistos.push(`pageerror: ${erro.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') vistos.push(`console: ${msg.text()} (${msg.location().url})`);
+    });
+    await use({ vistos, tolerar: (padrao) => tolerados.push(padrao) });
+    const graves = vistos.filter((texto) => !tolerados.some((padrao) => padrao.test(texto)));
+    expect(graves, 'erros no navegador').toEqual([]);
+  }, { auto: true }]
+});
+
+export { expect };
+
+// Abre o site e espera o globo montar. `save` entra no navegador antes de a
+// página carregar, como se o jogador já tivesse aquele progresso.
+export async function abrirSite(page, { dev = false, save = null, extras = {} } = {}) {
+  await page.addInitScript(({ chave, save, extras }) => {
+    if (window.__saveInjetado) return;
+    window.__saveInjetado = true;
+    if (save && !localStorage.getItem(chave)) localStorage.setItem(chave, JSON.stringify(save));
+    for (const [k, v] of Object.entries(extras)) if (localStorage.getItem(k) === null) localStorage.setItem(k, v);
+  }, { chave: CHAVE_DO_SAVE, save, extras });
+  await page.goto(dev ? '/?dev=free' : '/');
+  await expect(page.locator('#game-container')).toHaveClass(/visible/, { timeout: 30_000 });
+  await expect(page.locator('.globe-marker').first()).toBeAttached({ timeout: 30_000 });
+}
+
+export function marcador(page, missao) {
+  return page.locator(`.globe-marker[aria-label^="Missão ${missao},"]`);
+}
+
+// O globo só mantém na página os marcadores da face visível. Quando a missão
+// está do outro lado, o teste gira o globo arrastando, como um jogador faria.
+export async function trazerMarcador(page, missao) {
+  const alvo = marcador(page, missao);
+  const { width } = page.viewportSize();
+  for (let volta = 0; volta < 16 && (await alvo.count()) === 0; volta++) {
+    // Procura uma faixa onde só exista o canvas do globo: no celular o HUD
+    // ocupa o rodapé, e arrastar em cima de um botão não gira nada.
+    const y = await page.evaluate((largura) => {
+      const livre = (x, y) => document.elementFromPoint(x, y)?.tagName === 'CANVAS';
+      for (let y = window.innerHeight - 20; y > 60; y -= 20) {
+        if (livre(largura / 2 + 50, y) && livre(largura / 2, y) && livre(largura / 2 - 50, y)) return y;
+      }
+      return null;
+    }, width);
+    expect(y, 'faixa livre do globo para arrastar').not.toBeNull();
+    await page.mouse.move(width / 2 + 50, y);
+    await page.mouse.down();
+    await page.mouse.move(width / 2 - 50, y, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+  }
+  await expect(alvo).toBeAttached();
+  return alvo;
+}
+
+// Aciona o marcador pelo mesmo caminho do teclado, que não depende de o
+// ponto estar livre de outro marcador por cima.
+export async function abrirCardDaMissao(page, missao) {
+  await (await trazerMarcador(page, missao)).dispatchEvent('click');
+  await expect(page.locator('#modal-mission')).toHaveClass(/active/);
+  await expect(page.locator('#mission-title')).not.toHaveText('Missão');
+}
+
+export async function iniciarMissao(page) {
+  await page.locator('#btn-start-mission').click();
+  await expect(page.locator('#minigame-container')).toHaveClass(/active/);
+}
+
+export async function lerSave(page) {
+  return page.evaluate((chave) => JSON.parse(localStorage.getItem(chave) || 'null'), CHAVE_DO_SAVE);
+}
+
+export async function lerHud(page) {
+  return {
+    energia: Number(await page.locator('#hud-energy').textContent()),
+    moedas: Number(await page.locator('#hud-coins').textContent()),
+    missoes: await page.locator('#hud-progress-text').textContent()
+  };
+}
