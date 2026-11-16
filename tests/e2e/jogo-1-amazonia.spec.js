@@ -127,6 +127,8 @@ test.describe('missão 1, Amazônia', () => {
     const TELAS = [
       { nome: 'celular de pé', viewport: { width: 375, height: 667 } },
       { nome: 'celular deitado', viewport: { width: 667, height: 375 } },
+      { nome: 'celular grande de pé', viewport: { width: 393, height: 852 } },
+      { nome: 'celular maior de pé', viewport: { width: 412, height: 915 } },
       { nome: 'tablet de pé', viewport: { width: 768, height: 1024 } },
       { nome: 'tablet deitado', viewport: { width: 1024, height: 768 } },
       { nome: 'notebook', viewport: { width: 1366, height: 768 } },
