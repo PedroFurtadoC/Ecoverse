@@ -4,7 +4,7 @@ import {
 } from '../../src/js/modules/squad/metas.js';
 import { painel, relatorio, TURMA, APELIDO_DO_JOGADOR, COLEGAS, METAS } from '../../src/js/modules/squad/demo.js';
 import {
-  ROTEIRO, DURACAO, relogioNovo, lerRelogio, iniciar, pausar, zerar, decorrido, acertarFim, etapaNoTempo, formatarTempo
+  ROTEIRO, DURACAO, relogioNovo, lerRelogio, iniciar, pausar, zerar, decorrido, acertarFim, ateAVirada, etapaNoTempo, formatarTempo
 } from '../../src/js/modules/squad/aula.js';
 
 const HOJE = new Date(2026, 10, 16, 10, 0);
@@ -213,6 +213,18 @@ describe('relógio da aula', () => {
     const parado = acertarFim(r, 80 * MIN);
     expect(parado.inicio).toBeNull();
     expect(iniciar(parado, 90 * MIN)).toBe(parado);
+  });
+
+  it('diz quanto falta para virar o segundo, contando do Iniciar', () => {
+    const r = iniciar(relogioNovo(), 10_400);
+    expect(ateAVirada(r, 10_400)).toBe(1000);
+    expect(ateAVirada(r, 10_650)).toBe(750);
+    expect(ateAVirada(r, 11_399)).toBe(1);
+    expect(ateAVirada(r, 11_400)).toBe(1000);
+    // Depois de uma pausa, a virada segue o tempo de aula, não o do sistema.
+    const retomado = iniciar(pausar(r, 10_700), 50_000);
+    expect(ateAVirada(retomado, 50_000)).toBe(700);
+    expect(ateAVirada(relogioNovo(), 123)).toBe(1000);
   });
 
   it('sabe em que etapa a aula deveria estar', () => {

@@ -5,7 +5,7 @@ import { painel, relatorio, CODIGO } from './demo.js';
 import { NOMES, quantos, progressoDaMeta, conquistasDaTurma, diasDesde } from './metas.js';
 import {
   ROTEIRO, DURACAO, CHAVE_DA_AULA, lerRelogio, rodando, decorrido, iniciar, pausar, zerar,
-  acertarFim, etapaNoTempo, formatarTempo, faixaDaEtapa
+  acertarFim, ateAVirada, etapaNoTempo, formatarTempo, faixaDaEtapa
 } from './aula.js';
 import '../../../css/components/squad.css';
 
@@ -391,7 +391,7 @@ function abaDaAula() {
   });
 
   desenhar();
-  return { conteudo: painelDaAba, desenhar };
+  return { conteudo: painelDaAba, desenhar, esperaDoTique: () => ateAVirada(relogio, Date.now()) };
 }
 
 // ── Janela ──────────────────────────────────────────────────────────────
@@ -476,14 +476,19 @@ export function abrirPainel(conteiner, { estado }) {
   raiz.append(topo, ...paineis);
   conteiner.replaceChildren(raiz);
 
-  // O relógio se redesenha a cada segundo enquanto a janela está aberta, e na
-  // hora em que a aba volta a aparecer.
+  // O relógio se redesenha na virada de cada segundo enquanto a janela está
+  // aberta, e na hora em que a aba volta a aparecer.
   const aberta = () => Boolean(conteiner.closest('.modal-overlay.active'));
-  const tique = setInterval(() => { if (aberta()) aula.desenhar(); }, 1000);
+  let tique = null;
+  const bater = () => {
+    if (aberta()) aula.desenhar();
+    tique = setTimeout(bater, aula.esperaDoTique());
+  };
+  tique = setTimeout(bater, aula.esperaDoTique());
   const aoVoltar = () => { if (!document.hidden) aula.desenhar(); };
   document.addEventListener('visibilitychange', aoVoltar);
   pararAnterior = () => {
-    clearInterval(tique);
+    clearTimeout(tique);
     document.removeEventListener('visibilitychange', aoVoltar);
   };
 }

@@ -67,6 +67,14 @@ export function acertarFim(relogio, agora) {
   return relogio;
 }
 
+// Quanto falta para o relógio da aula virar o segundo. Quem redesenha acorda
+// nessa hora: um intervalo fixo de 1 s ficaria fora de fase com o Iniciar e
+// mostraria o segundo anterior.
+export function ateAVirada(relogio, agora) {
+  if (!rodando(relogio)) return 1000;
+  return 1000 - (decorrido(relogio, agora) % 1000);
+}
+
 export function etapaNoTempo(ms) {
   const minuto = ms / 60000;
   const i = ROTEIRO.findIndex((etapa) => minuto < etapa.ate);
