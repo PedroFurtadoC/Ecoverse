@@ -4,13 +4,13 @@
 
 ## Missão 5: Pesca-fantasma em Madagascar (`modulo5.js`)
 
-**Contexto:** estimativas da Global Ghost Gear Initiative apontam cerca de 640 mil toneladas de redes de pesca abandonadas no oceano por ano. No Canal de Moçambique, tartarugas, dugongos e tubarões em estado crítico ficam presos.
+**Contexto:** equipamento de pesca perdido ou abandonado continua prendendo animais por meses e até anos (FAO e UNEP, 2009).
 
-**Sprites disponíveis em `public/assets/sprites/` (recortes de origem em `design/sprites-recortados/`):**
-- `waste-fishing-net`, `waste-microplastic`, `waste-plastic-pet`
-- `bin-plastic`, `bin-trash`
+**Como funciona:** mergulho com câmera lateral. Os 8 animais (4 tartarugas e 4 dugongos) estão presos em redes; o mergulhador fica perto de cada um por quase um segundo, com um anel mostrando quanto falta, até a rede soltar. O ar dura 22 s debaixo d'água e enche na superfície. No leito há 12 peças para recolher (rede de pesca, garrafa PET, sacola e isopor). Tiram vida: rede à deriva, água-viva e ouriço no leito. Tubarão aparece só ao longe, sem atacar. Vence quem solta os 8 antes de o ar, o tempo (90 s) ou as 3 vidas acabarem. A dificuldade sobe pelo relógio da partida: mais perigos aos 20, 40 e 60 s, e mais rápidos.
 
-Se precisar de fauna marinha (tartaruga, dugongo, peixes etc.) ou cenário, me avisa.
+**Controles:** botões na tela em aparelho de toque (◀ ▶ e subir, um dedo por botão); no teclado, setas ou A e D para os lados e Espaço, ↑ ou W para subir. Soltar o "subir" faz afundar.
+
+**Sprites usados:** `waste-fishing-net`, `waste-plastic-pet`, `waste-plastic-bag`, `waste-styrofoam`. Mergulhador, tartaruga, dugongo, redes e perigos são desenhados no canvas.
 
 ## Missão 6: Resíduos e fogo no Pantanal (`modulo6.js`)
 

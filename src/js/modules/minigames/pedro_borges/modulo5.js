@@ -1,1176 +1,1235 @@
-// Missão 5: Madagascar · Pesca-fantasma no Canal de Moçambique
+// Missão 5: Madagascar, "Mergulho nas Redes".
+//
+// Mergulho de plataforma com câmera lateral. Tartarugas e dugongos estão
+// presos em redes de pesca abandonadas: o mergulhador fica perto de cada um
+// até a rede soltar. O ar acaba debaixo d'água e volta na superfície. No
+// fundo há equipamento de pesca perdido e plástico para recolher. Redes à
+// deriva e águas-vivas tiram vida; ouriços no leito também. Vence quem solta
+// os 8 animais antes de o ar, o tempo ou as vidas acabarem.
+//
+// O mundo é medido em unidades próprias (MUNDO_L × MUNDO_A) e desenhado na
+// escala da altura do canvas, então o leito e todos os animais ficam sempre
+// à vista, em qualquer tela.
+//
+// Contrato e exemplos: src/js/modules/minigames/README.md
+
 import {
-  PlatformMinigame,
+  CanvasMinigame,
   PersistenceStore,
-  HUDController,
   ScoreSystem,
   LivesSystem,
-  ParticleSystem,
-  GameTimer,
-  GameOverlay,
-  InputController,
-  emojiSprite,
 } from '../gamekit.js';
+import { criarHud } from '../shell/hud.js';
+import { sprite, imagens } from '../shell/sprites.js';
 import '../../../../css/components/minigame-pedro_borges-5.css';
 
-/* ═══════════════════════════════════════════════════════════
-   Constantes
-   ═══════════════════════════════════════════════════════════ */
-const WORLD_W           = 1600;
-const CANVAS_RATIO      = 0.58;
-const TOTAL_ANIMALS     = 8;
-const TOTAL_TRASH       = 12;
-const FREE_RADIUS       = 42;
-const TRASH_RADIUS      = 32;
-const HIT_COOLDOWN      = 90;   // frames de invencibilidade (unificado)
-const GRAVITY           = 0.22;
-const PLAYER_SPEED      = 5.5;  // acelerado
-const SWIM_FORCE        = 0.72;
-const MAX_SWIM_VY       = -5.5;
-const TERMINAL_VY       = 4.5;
-const OXYGEN_MAX        = 100;
-const OXYGEN_DRAIN      = OXYGEN_MAX / (22 * 60); // esgota em ~22 s
-const OXYGEN_REFILL     = OXYGEN_MAX / (6  * 60);
-const TIMER_SECS        = 90;
-const SHARK_SPEED_BASE  = 3.2;
-const JELLY_CHASE_RANGE = 190;
-const JELLY_GIVE_UP     = 320; // frames para desistir da perseguição
-const JELLY_SPEED       = 0.85;
-const TRASH_EMOJIS      = ['🧴', '🥤', '🛍️', '🍶', '🥫', '🧃', '🪣'];
+/* ── Regras da partida ──────────────────────────────────────────────────── */
+const VIDAS          = 3;
+const TEMPO_TOTAL    = 90;              // segundos
+const AR_MAX         = 100;
+const AR_GASTO       = AR_MAX / (22 * 60); // debaixo d'água o ar dura 22 s
+const AR_RECARGA     = AR_MAX / (4 * 60);  // na superfície enche em 4 s
+const AR_POUCO       = 30;
+const PASSOS_SOLTAR  = 48;              // 0,8 s perto do animal
+const RAIO_SOLTAR    = 40;
+const RAIO_RECOLHER  = 24;
+const INVULNERAVEL   = 90;              // 1,5 s depois de um dano
+const PONTOS_ANIMAL  = 100;
+const PONTOS_ITEM    = 20;
 
-/* ═══════════════════════════════════════════════════════════
-   Modulo5: "Mergulho nas Redes"
-   ═══════════════════════════════════════════════════════════ */
-// Não existe emoji de dugongo, e o de golfinho ensinava o animal errado. O
-// desenho é feito uma vez e reaproveitado: corpo roliço, focinho largo virado
-// para baixo e cauda bifurcada.
-let dugongo = null;
-function spriteDoDugongo() {
-  if (dugongo) return dugongo;
-  dugongo = new OffscreenCanvas(48, 44);
-  const g = dugongo.getContext('2d');
-  g.fillStyle = '#7f8c96';
-  g.beginPath();
-  g.moveTo(10, 20); g.quadraticCurveTo(5, 19, 1, 11); g.quadraticCurveTo(3, 21, 6, 22);
-  g.quadraticCurveTo(3, 23, 1, 33); g.quadraticCurveTo(5, 25, 10, 24);
-  g.closePath(); g.fill();
-  g.fillStyle = '#9aa7b0';
-  g.beginPath(); g.ellipse(24, 22, 16, 9.5, 0, 0, Math.PI * 2); g.fill();
-  g.beginPath(); g.ellipse(40, 25, 6, 6.5, 0.35, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#c3ccd2';
-  g.beginPath(); g.ellipse(25, 26.5, 12, 4, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#7f8c96';
-  g.beginPath(); g.ellipse(29, 31, 5, 2.6, 0.7, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#1f2a30';
-  g.beginPath(); g.arc(37, 20, 1.3, 0, Math.PI * 2); g.fill();
-  return dugongo;
+/* ── Mundo, em unidades ─────────────────────────────────────────────────── */
+const MUNDO_L    = 1500;
+const MUNDO_A    = 300;
+const FUNDO_Y    = 284;                 // topo do leito
+const SUPERFICIE = 10;                  // com a cabeça aqui em cima, respira
+
+/* ── Mergulhador ────────────────────────────────────────────────────────── */
+const MERG_L      = 30;
+const MERG_A      = 20;
+const AFUNDAR     = 0.13;
+const NADO        = 0.42;
+const SUBIDA_MAX  = -3.2;
+const DESCIDA_MAX = 2.6;
+const ACEL_LADO   = 0.5;
+const VEL_LADO    = 2.6;
+
+const PLATAFORMAS = [
+  { x: 110,  y: 205, w: 130, tipo: 'coral' },
+  { x: 300,  y: 125, w: 120, tipo: 'rocha' },
+  { x: 490,  y: 232, w: 140, tipo: 'casco' },
+  { x: 690,  y: 95,  w: 130, tipo: 'coral' },
+  { x: 880,  y: 185, w: 130, tipo: 'rocha' },
+  { x: 1080, y: 115, w: 130, tipo: 'coral' },
+  { x: 1260, y: 215, w: 130, tipo: 'rocha' },
+];
+
+const TAMANHO = { tartaruga: { w: 34, h: 20 }, dugongo: { w: 50, h: 22 } };
+const NOME = { tartaruga: 'Tartaruga', dugongo: 'Dugongo' };
+
+// Um animal em cada plataforma e um dugongo no leito, longe dos ouriços.
+const ANIMAIS = [
+  { plataforma: 0, especie: 'tartaruga' },
+  { plataforma: 1, especie: 'dugongo' },
+  { plataforma: 2, especie: 'tartaruga' },
+  { plataforma: 3, especie: 'dugongo' },
+  { plataforma: 4, especie: 'tartaruga' },
+  { plataforma: 5, especie: 'dugongo' },
+  { plataforma: 6, especie: 'tartaruga' },
+  { x: 1440, especie: 'dugongo' },
+];
+
+// O que está largado no leito: equipamento de pesca perdido e plástico.
+const ITENS = {
+  rede:    { src: 'waste-fishing-net', nome: 'Rede de pesca',   recolhido: 'recolhida' },
+  garrafa: { src: 'waste-plastic-pet', nome: 'Garrafa PET',     recolhido: 'recolhida' },
+  sacola:  { src: 'waste-plastic-bag', nome: 'Sacola plástica', recolhido: 'recolhida' },
+  isopor:  { src: 'waste-styrofoam',   nome: 'Isopor',          recolhido: 'recolhido' },
+};
+// Cada um fica a pelo menos 45 unidades de um ouriço: dá para recolher sem se
+// espetar.
+const ITENS_NO_LEITO = [
+  [60, 'rede'], [160, 'garrafa'], [250, 'sacola'], [410, 'rede'], [520, 'isopor'], [590, 'garrafa'],
+  [730, 'rede'], [920, 'sacola'], [980, 'garrafa'], [1130, 'rede'], [1310, 'isopor'], [1490, 'sacola'],
+];
+const TOTAL_ITENS = ITENS_NO_LEITO.length;
+const OURICOS = [320, 640, 820, 1040, 1240, 1380];
+
+export const MANIFESTO = {
+  essenciais: imagens(Object.values(ITENS).map((i) => i.src)),
+  opcionais: [{ tipo: 'fonte', familia: 'Outfit', peso: 700 }],
+};
+
+const FONTE = '"Outfit", system-ui, sans-serif';
+
+// Sorteio com semente: a partida tem sempre o mesmo começo, e as redes que
+// voltam pela borda seguem uma sequência fixa.
+function sorteio(semente) {
+  let a = semente >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
-export class Modulo5 extends PlatformMinigame {
+function caixasSeTocam(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function retanguloRedondo(ctx, x, y, w, h, r) {
+  const raio = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + raio, y);
+  ctx.arcTo(x + w, y, x + w, y + h, raio);
+  ctx.arcTo(x + w, y + h, x, y + h, raio);
+  ctx.arcTo(x, y + h, x, y, raio);
+  ctx.arcTo(x, y, x + w, y, raio);
+  ctx.closePath();
+}
+
+export class Modulo5 extends CanvasMinigame {
   constructor(containerElement, onGameEnd, options = {}) {
-    super(containerElement, onGameEnd, {
-      ...options,
-      gravity:       GRAVITY,
-      playerSpeed:   PLAYER_SPEED,
-      jumpVelocity:  -5,
-      playerW:       26,
-      playerH:       36,
-      worldWidth:    WORLD_W,
-      fallThreshold: 99999,
-    });
-
+    super(containerElement, onGameEnd, options);
     this._store = new PersistenceStore('m5');
+    this.estado = 'pronto';
+    this.escala = 1;
+    this.camX = 0;
+    this.passo = 0;
 
-    // estado reiniciável
-    this.oxygen          = OXYGEN_MAX;
-    this._hitCooldown    = 0;
-    this._oxygenDepleted = false;
-    this.freedCount      = 0;
-    this.trashCollected  = 0;
-    this._gameOverShown  = false;
-    this._frame          = 0;
-    this._swimming       = false;
-    this.animals         = [];
-    this._trash          = [];
-    this._spikes         = [];
-    this._enemies        = [];
-    this._decorations    = [];
-    this._fish           = [];
-    this._bubbles        = [];
+    this.teclas = new Set();
+    this.toques = { esquerda: new Set(), direita: new Set(), nadar: new Set() };
+    // Um toque rápido (aperta e solta antes do próximo passo) ainda conta
+    // alguns passos, para o tap mover o mergulhador.
+    this.pulsos = { esquerda: 0, direita: 0, nadar: 0 };
 
-    this.hud       = null;
-    this.lives     = null;
-    this.score     = null;
-    this.particles = null;
-    this.timer     = null;
-
-    // Cache de gradiente de fundo
-    this._bgGrad  = null;
-    this._bgGradH = -1;
-
-    // Cache de plataformas estáticas + coral (baked)
-    this._platCache = null;
+    this.livres = 0;
+    this.recolhidos = 0;
+    this.redesRecolhidas = 0;
+    this.ar = AR_MAX;
+    this.invulneravel = 0;
+    this.ultimoDano = null;
+    this.danos = { rede: 0, aguaViva: 0, ourico: 0 };
+    this.restante = TEMPO_TOTAL;
+    this.fluxo = [];
+    this.bolhas = [];
   }
 
-  /* ── Ciclo de vida ────────────────────────────────── */
+  _imagem(src) {
+    return this.recursos?.imagem(sprite(src)) ?? null;
+  }
+
+  /* ── Montagem ───────────────────────────────────────────────────────── */
 
   // Deixa o recife, o mergulhador e os controles prontos, sem contar tempo.
-  // O shell chama antes de liberar o botão "Jogar".
   montar() {
-    const best = this._store.getInt('best_score', 0);
-
     this.container.innerHTML = `
-    <div class="m5-wrap">
-      <div class="m5-hud">
-        <div class="m5-hud-g">❤️ <span id="m5-hearts">❤️❤️❤️</span></div>
-        <div class="m5-hud-g">⏱️ <strong id="m5-timer">${TIMER_SECS}</strong>s</div>
-        <div class="m5-hud-g">🐢 <strong id="m5-freed">0</strong>/${TOTAL_ANIMALS}</div>
-        <div class="m5-hud-g">♻️ <strong id="m5-trash">0</strong>/${TOTAL_TRASH}</div>
-        <div class="m5-hud-g">Pts: <strong id="m5-score">0</strong></div>
-        <div class="m5-hud-g" id="m5-best-wrap" style="${best > 0 ? '' : 'display:none'}">
-          🏆 <strong id="m5-best">${best}</strong>
+      <div class="mg-jogo m5-jogo">
+        <div class="mg-jogo__area m5-area">
+          <div class="m5-palco"><canvas class="m5-canvas" aria-hidden="true"></canvas></div>
+          <div class="m5-controles m5-controles--esq" role="group" aria-label="Nadar para os lados">
+            <button type="button" class="m5-botao" data-acao="esquerda" aria-label="Nadar para a esquerda" tabindex="-1">◀</button>
+            <button type="button" class="m5-botao" data-acao="direita" aria-label="Nadar para a direita" tabindex="-1">▶</button>
+          </div>
+          <div class="m5-controles m5-controles--dir" role="group" aria-label="Subir">
+            <button type="button" class="m5-botao m5-botao--nadar" data-acao="nadar" aria-label="Subir. Solte para afundar" tabindex="-1">▲<span class="m5-botao__texto">subir</span></button>
+          </div>
         </div>
-      </div>
-      <div style="position:relative;width:100%;">
-        <canvas id="m5-canvas"></canvas>
-      </div>
-      <p class="m5-tip">
-        <strong>← →</strong> nadar ·
-        <strong>↑ / Espaço</strong> subir ·
-        <strong>superfície</strong> = oxigênio ·
-        <strong>aproxime-se</strong> da tartaruga ou do dugongo para libertar · colete os resíduos
-      </p>
-    </div>`;
+      </div>`;
+    this.raiz = this.container.querySelector('.m5-jogo');
+    const area = this.container.querySelector('.m5-area');
 
-    const canvasEl = this.container.querySelector('#m5-canvas');
-    this._setupCanvas(canvasEl, CANVAS_RATIO);
-
-    this.hud = new HUDController(this.container, {
-      hearts:   '#m5-hearts',
-      score:    '#m5-score',
-      freed:    '#m5-freed',
-      trash:    '#m5-trash',
-      timer:    '#m5-timer',
-      best:     '#m5-best',
-      bestWrap: '#m5-best-wrap',
+    this.hud = criarHud(this.raiz, {
+      objetivo: 'Liberte os 8 animais presos nas redes',
+      itens: [
+        { id: 'livres', rotulo: 'Livres', valor: `0 de ${ANIMAIS.length}` },
+        { id: 'recolhidos', rotulo: 'Recolhidos', valor: `0 de ${TOTAL_ITENS}` },
+        { id: 'ar', rotulo: 'Ar', valor: '100%' },
+        { id: 'tempo', rotulo: 'Tempo', valor: `${TEMPO_TOTAL} s` },
+      ],
+      vidas: VIDAS,
     });
+    this.raiz.insertBefore(this.hud.el, area);
 
-    this.lives     = new LivesSystem(3, this.hud, 'hearts');
-    this.score     = new ScoreSystem(this._store, 'best_score');
-    this.particles = new ParticleSystem(0.025, 0.018);
-    this.timer     = this._own(new GameTimer(TIMER_SECS, this.hud, 'timer'));
+    this.lives = new LivesSystem(VIDAS);
+    this.score = new ScoreSystem(this._store, 'best_score');
+    this.lives.on('changed', (vidas) => this.hud.vidas(vidas));
 
-    this.score.on('changed', (val) => this.hud.setText('score', val));
-    this.lives.on('depleted', () => this._endWithResult(false, 'lives'));
-    this.timer.on('expired',  () => this._endWithResult(false, 'timeout'));
+    this._ligarControles();
+    this._criarMundo();
+    this._encaixarCanvas(this.container.querySelector('.m5-canvas'), { proporcaoMin: 0.36, proporcaoMax: 1.1 });
 
-    this.input = this._own(new InputController(this.canvas));
-    this.player.reset(45, 25);
-
-    this._genDecorations();
-    this.spawnPlatforms();
-    this._spawnInitialEnemies();
-
-    this.draw();
+    this._mudarEstado('pronto');
+    this._expor();
     this._montado = true;
+    this.draw();
   }
 
   start() {
     if (!this._montado) this.montar();
     this.gameActive = true;
-    this.timer.start();
+    this.inicio = this.agora();
+    this._mudarEstado('jogando');
+    this.hud.anunciar('Nade até um animal preso e fique perto dele até a rede soltar.');
     this.gameLoop();
   }
 
-  /* ── Decorações procedurais ───────────────────────── */
+  aoRedimensionar(W, H) {
+    this.escala = H / MUNDO_A;
+    this._seguirCamera();
+  }
 
-  _genDecorations() {
-    const W = WORLD_W;
-    const H = this.canvas.height;
-    this._decorations = [];
+  pause() {
+    this._soltarTudo();
+    super.pause();
+  }
 
-    for (let i = 0; i < 30; i++)
-      this._decorations.push({
-        type: 'seaweed', x: 40 + Math.random() * (W - 80),
-        y: H - 15, height: 18 + Math.random() * 55,
-        phase: Math.random() * Math.PI * 2,
-        color: Math.random() < 0.55 ? '#1a6b3a' : '#2d8b55',
+  resume() {
+    this._soltarTudo();
+    super.resume();
+  }
+
+  _mudarEstado(estado) {
+    this.estado = estado;
+    this.raiz.dataset.estado = estado;
+  }
+
+  /* ── Controles ──────────────────────────────────────────────────────── */
+
+  // Teclado no documento inteiro; botões na tela com pointer events, um dedo
+  // por botão, para dar para segurar "direita" e "subir" juntos.
+  _ligarControles() {
+    const acaoDaTecla = {
+      ArrowLeft: 'esquerda', KeyA: 'esquerda',
+      ArrowRight: 'direita', KeyD: 'direita',
+      ArrowUp: 'nadar', KeyW: 'nadar', Space: 'nadar',
+    };
+    const jogando = () => this.gameActive && !this.pausado;
+
+    this._listen(window, 'keydown', (e) => {
+      const acao = acaoDaTecla[e.code];
+      if (!acao || e.ctrlKey || e.altKey || e.metaKey || !jogando()) return;
+      e.preventDefault();
+      if (!e.repeat) this.pulsos[acao] = 8;
+      this.teclas.add(e.code);
+    });
+    this._listen(window, 'keyup', (e) => {
+      if (!acaoDaTecla[e.code]) return;
+      this.teclas.delete(e.code);
+      if (jogando()) e.preventDefault();
+    });
+    this._listen(window, 'blur', () => this._soltarTudo());
+    this.acaoDaTecla = acaoDaTecla;
+
+    this.botoes = [...this.container.querySelectorAll('.m5-botao')];
+    for (const botao of this.botoes) {
+      const acao = botao.dataset.acao;
+      const soltar = (e) => {
+        if (!this.toques[acao].delete(e.pointerId)) return;
+        if (!this.toques[acao].size) botao.classList.remove('m5-botao--ativo');
+      };
+      botao.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this._marcarToque(e);
+        if (!jogando()) return;
+        try { botao.setPointerCapture(e.pointerId); } catch (erro) { /* evento sem ponteiro ativo */ }
+        this.toques[acao].add(e.pointerId);
+        this.pulsos[acao] = 8;
+        botao.classList.add('m5-botao--ativo');
       });
+      botao.addEventListener('pointerup', soltar);
+      botao.addEventListener('pointercancel', soltar);
+      botao.addEventListener('lostpointercapture', soltar);
+      botao.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
 
-    for (let i = 0; i < 20; i++)
-      this._decorations.push({
-        type: 'coral', x: 30 + Math.random() * (W - 60),
-        y: H - 15, scale: 0.45 + Math.random() * 0.9,
-        phase: Math.random() * Math.PI * 2,
-        color: `hsl(${330 + Math.random() * 50},65%,52%)`,
-      });
+    // Os botões aparecem em aparelho de toque. Quem tem mouse e teclado joga
+    // com a tela inteira; um toque no jogo também traz os botões.
+    const toque = window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(any-pointer: coarse)').matches;
+    this.raiz.classList.toggle('m5-jogo--toque', toque);
+    this.container.querySelector('.m5-palco').addEventListener('pointerdown', (e) => this._marcarToque(e));
+  }
 
-    this._fish = Array.from({ length: 12 }, () => ({
-      x: Math.random() * W, y: 18 + Math.random() * (H * 0.82),
-      speed: 0.35 + Math.random() * 1.1,
-      dir: Math.random() < 0.5 ? 1 : -1,
-      phase: Math.random() * Math.PI * 2,
-      color: `hsl(${Math.floor(Math.random() * 360)},60%,56%)`,
-      size: 5 + Math.random() * 11,
+  _marcarToque(e) {
+    if (e.pointerType === 'touch') this.raiz.classList.add('m5-jogo--toque');
+  }
+
+  _soltarTudo() {
+    this.teclas.clear();
+    for (const conjunto of Object.values(this.toques)) conjunto.clear();
+    for (const acao of Object.keys(this.pulsos)) this.pulsos[acao] = 0;
+    this.botoes?.forEach((b) => b.classList.remove('m5-botao--ativo'));
+  }
+
+  _segurando(acao) {
+    if (this.toques[acao].size || this.pulsos[acao] > 0) return true;
+    for (const codigo of this.teclas) if (this.acaoDaTecla[codigo] === acao) return true;
+    return false;
+  }
+
+  /* ── Mundo ──────────────────────────────────────────────────────────── */
+
+  _criarMundo() {
+    const rnd = sorteio(5);
+    this.rnd = sorteio(55);
+
+    this.mergulhador = { x: 30, y: 2, vx: 0, vy: 0, w: MERG_L, h: MERG_A, dir: 1, noChao: false };
+    this.plataformas = PLATAFORMAS.map((p) => ({ ...p, h: 12 }));
+
+    this.animais = ANIMAIS.map((def) => {
+      const { w, h } = TAMANHO[def.especie];
+      const plat = def.plataforma !== undefined ? this.plataformas[def.plataforma] : null;
+      const x = plat ? plat.x + plat.w / 2 : def.x;
+      const base = plat ? plat.y : FUNDO_Y;
+      return {
+        especie: def.especie, x, y: base - h / 2, w, h,
+        dir: x < MUNDO_L / 2 ? 1 : -1,
+        progresso: 0, avisado: false, livre: false, saida: 0,
+      };
+    });
+
+    this.itens = ITENS_NO_LEITO.map(([x, tipo], i) => ({
+      x, y: FUNDO_Y - 10, tipo, def: ITENS[tipo], recolhido: false, giro: (i % 2 ? -1 : 1) * 0.25,
+    }));
+
+    this.ouricos = OURICOS.map((x) => ({ x: x - 12, y: FUNDO_Y - 13, w: 24, h: 13 }));
+
+    // Começa calmo: uma rede à deriva e duas águas-vivas, longe da largada.
+    this.perigos = [];
+    this._novaRede(900, 150, 0.55);
+    this._novaAguaViva(560, 170);
+    this._novaAguaViva(1180, 120);
+    this.ondasLiberadas = 0;
+
+    this.tubaroes = [
+      { x: 300, y: 70, vx: 0.35, tam: 0.8 },
+      { x: 1200, y: 200, vx: -0.28, tam: 0.65 },
+    ];
+
+    this.algas = Array.from({ length: 34 }, () => ({
+      x: rnd() * MUNDO_L, altura: 16 + rnd() * 40, fase: rnd() * Math.PI * 2, cor: rnd() < 0.55 ? '#1a6b3a' : '#2d8b55',
+    }));
+    this.corais = Array.from({ length: 18 }, () => ({
+      x: 20 + rnd() * (MUNDO_L - 40), tam: 0.5 + rnd() * 0.8, cor: `hsl(${330 + rnd() * 50}, 60%, 50%)`,
+    }));
+    this.peixes = Array.from({ length: 10 }, () => ({
+      x: rnd() * MUNDO_L, y: 30 + rnd() * 200, vel: 0.25 + rnd() * 0.6,
+      dir: rnd() < 0.5 ? 1 : -1, tam: 4 + rnd() * 6, cor: `hsl(${Math.floor(rnd() * 360)}, 60%, 58%)`,
     }));
   }
 
-  /* ── Spawn do mundo ───────────────────────────────── */
-
-  spawnPlatforms() {
-    const W = WORLD_W;
-    const H = this.canvas.height;
-
-    // Chão do mar
-    this.world.spawnPlatform({ x: 0, y: H - 15, w: W, h: 15,
-      type: 'solid', data: { kind: 'floor' } });
-
-    // Plataformas principais (com animais)
-    const solidDefs = [
-      { x: 78,   y: H * 0.68, w: 185, h: 14, data: { kind: 'coral' } },
-      { x: 345,  y: H * 0.50, w: 162, h: 14, data: { kind: 'rock'  } },
-      { x: 558,  y: H * 0.73, w: 172, h: 14, data: { kind: 'hull'  } },
-      { x: 800,  y: H * 0.38, w: 198, h: 14, data: { kind: 'coral' } },
-      { x: 1055, y: H * 0.60, w: 162, h: 14, data: { kind: 'rock'  } },
-      { x: 1278, y: H * 0.33, w: 184, h: 14, data: { kind: 'coral' } },
-      { x: 1412, y: H * 0.66, w: 172, h: 14, data: { kind: 'rock'  } },
-    ];
-    for (const d of solidDefs)
-      this.world.spawnPlatform({ ...d, type: 'solid' });
-
-    // Plataformas quebráveis (sem animais, degraus intermediários)
-    const breakDefs = [
-      { x: 198,  y: H * 0.58, w: 115, h: 12, data: { kind: 'hull', breakable: true, hits: 2 } },
-      { x: 672,  y: H * 0.47, w: 110, h: 12, data: { kind: 'hull', breakable: true, hits: 2 } },
-      { x: 1162, y: H * 0.45, w: 112, h: 12, data: { kind: 'hull', breakable: true, hits: 2 } },
-    ];
-    for (const d of breakDefs)
-      this.world.spawnPlatform({ ...d, type: 'solid' });
-
-    // Redes-fantasma, 3 estáticas, 3 em movimento
-    const netDefs = [
-      { x: 256,  y: H * 0.35, w: 68, h: 70,  moving: false },
-      { x: 706,  y: H * 0.54, w: 82, h: 48,  moving: false },
-      { x: 1188, y: H * 0.49, w: 72, h: 58,  moving: false },
-      { x: 492,  y: H * 0.24, w: 58, h: 105, moving: true, oscAmp: 55, oscSpeed: 0.020, oscPhase: 0     },
-      { x: 962,  y: H * 0.37, w: 62, h: 78,  moving: true, oscAmp: 45, oscSpeed: 0.025, oscPhase: 1.8  },
-      { x: 1372, y: H * 0.22, w: 58, h: 92,  moving: true, oscAmp: 60, oscSpeed: 0.018, oscPhase: 3.5  },
-    ];
-    for (const d of netDefs) {
-      const { moving, oscAmp, oscSpeed, oscPhase, ...rest } = d;
-      this.world.spawnPlatform({
-        ...rest, type: 'hazard',
-        data: { kind: 'net', moving: !!moving, baseX: rest.x,
-            oscAmp: oscAmp ?? 0, oscSpeed: oscSpeed ?? 0, oscPhase: oscPhase ?? 0 },
-      });
-    }
-
-    // Animais nas plataformas principais
-    const solidPlats = this.world.platforms
-      .filter(p => p.type === 'solid' && p.data?.kind !== 'floor' && !p.data?.breakable);
-
-    this.animals = [];
-    [
-      { platIdx: 0, offset: 0.50, type: 'turtle'  },
-      { platIdx: 1, offset: 0.38, type: 'dugong'  },
-      { platIdx: 2, offset: 0.55, type: 'turtle'  },
-      { platIdx: 3, offset: 0.44, type: 'dugong'  },
-      { platIdx: 4, offset: 0.50, type: 'turtle'  },
-      { platIdx: 5, offset: 0.56, type: 'dugong'  },
-      { platIdx: 6, offset: 0.42, type: 'turtle'  },
-    ].forEach(a => {
-      const plat = solidPlats[a.platIdx];
-      if (!plat) return;
-      this.animals.push({ x: plat.x + plat.w * a.offset, y: plat.y - 22,
-        type: a.type, freed: false, phase: Math.random() * Math.PI * 2 });
-    });
-    this.animals.push({ x: W - 110, y: H - 15 - 22,
-      type: 'dugong', freed: false, phase: Math.random() * Math.PI * 2 });
-
-    // Resíduos no leito e perto das plataformas
-    this._trash = [];
-    const trashPositions = [
-      120, 280, 430, 600, 750, 880, 1010, 1150, 1260, 1380, 1480, 1560,
-    ];
-    for (const tx of trashPositions) {
-      this._trash.push({
-        x: tx + (Math.random() - 0.5) * 40,
-        y: H - 15 - 12 - Math.random() * 8,
-        emoji: TRASH_EMOJIS[Math.floor(Math.random() * TRASH_EMOJIS.length)],
-        collected: false,
-        phase: Math.random() * Math.PI * 2,
-      });
-    }
-
-    // Corais espinhosos no leito (hazard de contato)
-    this._spikes = [];
-    const spikeXs = [170, 390, 580, 760, 940, 1100, 1320, 1520];
-    for (const sx of spikeXs)
-      this._spikes.push({ x: sx, y: H - 15 - 18, w: 28, h: 18 });
-
-    this._buildPlatCache();
+  _novaRede(x, baseY, vx) {
+    this.perigos.push({ tipo: 'rede', x, baseY, y: baseY, w: 46, h: 34, vx, fase: this.rnd() * 6 });
   }
 
-  _buildPlatCache() {
-    const H = this.canvas.height;
-    if (!this._platCache || this._platCache.height !== H)
-      this._platCache = new OffscreenCanvas(WORLD_W, H);
-    const oc = this._platCache.getContext('2d');
-    oc.clearRect(0, 0, WORLD_W, H);
-    for (const def of this.world.platforms) {
-      if (def.type === 'hazard' && def.data?.moving) continue;
-      this._drawPlatform(oc, def);
-    }
-    // Coral estático: baked aqui pra eliminar 60 arc() por frame em _drawDecorations
-    oc.save();
-    oc.globalAlpha = 0.58;
-    for (const d of this._decorations) {
-      if (d.type !== 'coral') continue;
-      oc.fillStyle = d.color;
-      oc.beginPath();
-      oc.arc(d.x,               d.y - d.scale * 10, d.scale * 8, Math.PI, Math.PI * 2);
-      oc.arc(d.x - d.scale * 8, d.y - d.scale * 18, d.scale * 5, Math.PI, Math.PI * 2);
-      oc.arc(d.x + d.scale * 7, d.y - d.scale * 14, d.scale * 6, Math.PI, Math.PI * 2);
-      oc.fill();
-    }
-    oc.restore();
-    // Espinhos estáticos: todos num único path → 1 GPU fill, elimina 24 fill() por frame
-    oc.save();
-    oc.fillStyle = '#dc2626'; oc.globalAlpha = 0.88;
-    oc.beginPath();
-    for (const s of this._spikes) {
-      const count = Math.floor(s.w / 9);
-      const sw = s.w / count;
-      for (let i = 0; i < count; i++) {
-        const sx = s.x + i * sw + sw / 2;
-        oc.moveTo(sx, s.y + s.h);
-        oc.lineTo(sx - sw * 0.38, s.y + s.h);
-        oc.lineTo(sx, s.y);
-        oc.closePath();
-      }
-    }
-    oc.fill();
-    oc.restore();
+  _novaAguaViva(x, baseY) {
+    const vx = (this.rnd() < 0.5 ? -1 : 1) * (0.18 + this.rnd() * 0.15);
+    this.perigos.push({ tipo: 'aguaViva', x, baseY, y: baseY, w: 18, h: 24, vx, fase: this.rnd() * 6 });
   }
 
-
-  /* ── Inimigos iniciais ────────────────────────────── */
-
-  _spawnInitialEnemies() {
-    const H = this.canvas.height;
-    // 3 tubarões
-    for (let i = 0; i < 3; i++)
-      this._addShark(WORLD_W * 0.5 + i * 300, H * (0.25 + i * 0.18));
-    // 4 águas-vivas em grupos
-    for (let i = 0; i < 4; i++)
-      this._addJelly(200 + i * 350, H * (0.3 + (i % 2) * 0.25));
+  // Perigo novo entra pela borda mais longe do mergulhador.
+  _reforcar(tipo) {
+    const daEsquerda = this.mergulhador.x > MUNDO_L / 2;
+    const x = daEsquerda ? -50 : MUNDO_L + 10;
+    const baseY = 80 + this.rnd() * 140;
+    if (tipo === 'rede') this._novaRede(x, baseY, (daEsquerda ? 1 : -1) * (0.5 + this.rnd() * 0.3));
+    else this._novaAguaViva(daEsquerda ? 30 : MUNDO_L - 50, baseY);
   }
 
-  _addShark(x, y) {
-    const H = this.canvas.height;
-    this._enemies.push({
-      type:   'shark',
-      x:      x ?? WORLD_W + 80,
-      y:      y ?? (H * 0.2 + Math.random() * H * 0.6),
-      baseY:  y ?? (H * 0.2 + Math.random() * H * 0.6),
-      w:      58, h: 24,
-      speed:  SHARK_SPEED_BASE + Math.random() * 1.5 + this._frame / 3600,
-      phase:  Math.random() * Math.PI * 2,
-    });
-  }
-
-  _addJelly(x, y) {
-    const H = this.canvas.height;
-    this._enemies.push({
-      type:       'jelly',
-      x:          x ?? (Math.random() * WORLD_W),
-      y:          y ?? (H * 0.2 + Math.random() * H * 0.5),
-      w:          24, h: 34,
-      vx:         (Math.random() - 0.5) * 0.4,
-      vy:         (Math.random() - 0.5) * 0.3,
-      chaseTimer: 0,
-      phase:      Math.random() * Math.PI * 2,
-    });
-  }
-
-  /* ── Loop: update ─────────────────────────────────── */
+  /* ── Atualização ────────────────────────────────────────────────────── */
 
   update() {
     if (!this.gameActive) return;
-    this._frame++;
+    this.passo++;
+    const decorrido = (this.agora() - this.inicio) / 1000;
 
-    const p = this.player;
-    const W = this.canvas.width;
+    this._mover();
+    this._moverPerigos(decorrido);
+    this._moverEnfeites();
 
-    // ─ Input ─
-    const swimHeld = this.input.isDown('Space')   || this.input.isDown('ArrowUp') ||
-                     this.input.isDown('KeyW')     || this.input.touchActive;
-    this._swimming = swimHeld;
+    // A vitória vem antes de tudo: soltou o oitavo, acabou, e nada mais conta.
+    this._soltarAnimais();
+    if (!this.gameActive) return;
+    this._recolherItens();
+    this._respirar();
+    if (!this.gameActive) return;
+    this._verificarDanos();
+    if (!this.gameActive) return;
 
-    if (this.input.left)       p.vx = Math.max(p.vx - PLAYER_SPEED * 0.40, -PLAYER_SPEED);
-    else if (this.input.right) p.vx = Math.min(p.vx + PLAYER_SPEED * 0.40,  PLAYER_SPEED);
-    else                       p.vx *= 0.86;
-
-    if (swimHeld) p.vy = Math.max(p.vy - SWIM_FORCE, MAX_SWIM_VY);
-    p.vy = Math.min(p.vy + GRAVITY, TERMINAL_VY);
-
-    const wasOnGround = p.onGround;
-    p.onGround = false;
-    p.applyVelocity();
-    p.x = Math.max(0, Math.min(p.x, WORLD_W - p.w));
-
-    if (p.y < 0) { p.y = 0; p.vy = Math.max(0, p.vy); }
-
-    // Colisão, descobre qual plataforma foi aterrizda para breakable
-    const landed = this.world.resolveCollision(p);
-    if (landed && !wasOnGround) {
-      const plat = this.world.platforms.find(pl =>
-        pl.type === 'solid' && p.intersects(pl)) ?? null;
-      this.onPlayerLand(plat);
+    const restante = Math.max(0, Math.ceil(TEMPO_TOTAL - decorrido));
+    if (restante !== this.restante) {
+      this.restante = restante;
+      this.hud.definir('tempo', `${restante} s`);
+      this.hud.alerta('tempo', restante <= 15);
     }
+    if (decorrido >= TEMPO_TOTAL) { this._encerrar('tempo'); return; }
 
-    this.world.updateCamera(p.x + p.w / 2, W);
+    this._expor();
+  }
 
-    // ─ Redes em movimento ─
-    for (const pl of this.world.platforms) {
-      if (pl.type === 'hazard' && pl.data?.moving) {
-        pl.x = pl.data.baseX +
-          Math.sin(this._frame * pl.data.oscSpeed + pl.data.oscPhase) * pl.data.oscAmp;
-      }
-    }
+  _mover() {
+    const m = this.mergulhador;
+    const esq = this._segurando('esquerda');
+    const dir = this._segurando('direita');
+    const nadando = this._segurando('nadar');
+    for (const acao of Object.keys(this.pulsos)) if (this.pulsos[acao] > 0) this.pulsos[acao]--;
+    this.nadando = nadando;
 
-    // ─ Oxigênio ─
-    const atSurface = p.y <= 6;
-    if (atSurface) {
-      this.oxygen = Math.min(OXYGEN_MAX, this.oxygen + OXYGEN_REFILL);
-    } else {
-      this.oxygen = Math.max(0, this.oxygen - OXYGEN_DRAIN);
-      if (this.oxygen <= 0 && !this._oxygenDepleted) {
-        this._oxygenDepleted = true;
-        this._endWithResult(false, 'oxygen');
-      }
-    }
+    if (esq && !dir) { m.vx = Math.max(m.vx - ACEL_LADO, -VEL_LADO); m.dir = -1; }
+    else if (dir && !esq) { m.vx = Math.min(m.vx + ACEL_LADO, VEL_LADO); m.dir = 1; }
+    else m.vx *= 0.86;
 
-    // ─ Cooldown de dano ─
-    if (this._hitCooldown > 0) this._hitCooldown--;
+    if (nadando) m.vy = Math.max(m.vy - NADO, SUBIDA_MAX);
+    m.vy = Math.min(m.vy + AFUNDAR, DESCIDA_MAX);
 
-    // ─ Redes estáticas/móveis, colisão ─
-    if (this._hitCooldown === 0) {
-      for (const pl of this.world.platforms) {
-        if (pl.type === 'hazard' && p.intersects(pl)) {
-          this._onDamage(pl.x + pl.w / 2, pl.y + pl.h / 2, '🕸️ Rede! −1❤️');
+    const baseAntes = m.y + m.h;
+    m.x = Math.max(0, Math.min(m.x + m.vx, MUNDO_L - m.w));
+    m.y += m.vy;
+    m.noChao = false;
+
+    if (m.y < 0) { m.y = 0; m.vy = Math.max(0, m.vy); }
+    if (m.y + m.h >= FUNDO_Y) { m.y = FUNDO_Y - m.h; m.vy = Math.min(0, m.vy); m.noChao = true; }
+
+    // Plataformas só seguram por cima: dá para subir através delas.
+    if (m.vy >= 0) {
+      for (const p of this.plataformas) {
+        const sobre = m.x + m.w - 4 > p.x && m.x + 4 < p.x + p.w;
+        if (sobre && baseAntes <= p.y + 0.01 && m.y + m.h >= p.y) {
+          m.y = p.y - m.h;
+          m.vy = 0;
+          m.noChao = true;
           break;
         }
       }
     }
 
-    // ─ Espinhos ─
-    if (this._hitCooldown === 0) {
-      for (const s of this._spikes) {
-        if (p.intersects(s)) {
-          this._onDamage(s.x + s.w / 2, s.y, '🌵 Espinho! −1❤️');
-          break;
-        }
-      }
+    if (nadando && !this.movimentoReduzido && this.passo % 8 === 0 && this.bolhas.length < 30) {
+      this.bolhas.push({ x: m.x + (m.dir > 0 ? m.w - 4 : 4), y: m.y + 4, r: 1.5 + Math.random() * 1.5, vida: 70 });
     }
-
-    // ─ Inimigos ─
-    this._updateEnemies();
-    if (this._hitCooldown === 0) this._checkEnemyCollision();
-
-    // ─ Progresso ─
-    this._checkAnimalProximity();
-    this._checkTrashProximity();
-
-    // ─ Novos inimigos escalados por tempo ─
-    if (this._frame === 15 * 60) this._addShark();
-    if (this._frame === 30 * 60) { this._addShark(); this._addJelly(); }
-    if (this._frame === 50 * 60) this._addShark();
-
-    // ─ Bolhas ─
-    if (swimHeld && this._frame % 7 === 0 && this._bubbles.length < 40)
-      this._bubbles.push({
-        x: p.x + p.w / 2 + (Math.random() - 0.5) * 8,
-        y: p.y + p.h * 0.65,
-        r: 2 + Math.random() * 2.5, alpha: 0.65,
-        vy: -(0.7 + Math.random() * 0.55),
-        vx: (Math.random() - 0.5) * 0.35,
-      });
-    let bi = 0;
-    for (const b of this._bubbles) {
-      b.y += b.vy; b.x += b.vx + Math.sin(b.y * 0.09) * 0.22; b.alpha -= 0.009;
-      if (b.alpha > 0) this._bubbles[bi++] = b;
-    }
-    this._bubbles.length = bi;
-
-    // ─ Peixes decorativos ─
-    for (const fish of this._fish) {
-      fish.x += fish.speed * fish.dir; fish.phase += 0.04;
-      if (fish.x >  WORLD_W + 60) fish.x = -60;
-      if (fish.x < -60)           fish.x =  WORLD_W + 60;
-    }
-
-    this.particles.update();
+    this._seguirCamera();
   }
 
-  _updateEnemies() {
-    const H = this.canvas.height;
-    const px = this.player.x + this.player.w / 2;
-    const py = this.player.y + this.player.h / 2;
+  _seguirCamera() {
+    if (!this.mergulhador || !this.W) return;
+    const largura = this.W / this.escala;
+    const centro = this.mergulhador.x + this.mergulhador.w / 2;
+    this.camX = largura >= MUNDO_L
+      ? (MUNDO_L - largura) / 2
+      : Math.max(0, Math.min(centro - largura / 2, MUNDO_L - largura));
+  }
 
-    for (const e of this._enemies) {
-      if (e.type === 'shark') {
-        // Move para a esquerda com oscilação vertical
-        e.x -= e.speed;
-        e.y = e.baseY + Math.sin(this._frame * 0.052 + e.phase) * 14;
-        // Respawna pela direita quando sai da tela
-        if (e.x < -e.w - 20) {
-          e.x     = WORLD_W + 80 + Math.random() * 200;
-          e.baseY = H * 0.15 + Math.random() * H * 0.65;
-          e.speed = SHARK_SPEED_BASE + Math.random() * 1.5 + this._frame / 3600;
-          e.phase = Math.random() * Math.PI * 2;
-        }
+  // A dificuldade sobe com o tempo de jogo: mais perigos e mais rápidos.
+  _moverPerigos(decorrido) {
+    const ondas = [[20, 'rede'], [40, 'aguaViva'], [60, 'rede']];
+    while (this.ondasLiberadas < ondas.length && decorrido >= ondas[this.ondasLiberadas][0]) {
+      this._reforcar(ondas[this.ondasLiberadas][1]);
+      this.ondasLiberadas++;
+    }
+    const pressa = 1 + 0.6 * Math.min(1, decorrido / TEMPO_TOTAL);
 
-      } else if (e.type === 'jelly') {
-        const dx = px - (e.x + e.w / 2);
-        const dy = py - (e.y + e.h / 2);
-        const dist = Math.sqrt(dx * dx + dy * dy);
-
-        if (dist < JELLY_CHASE_RANGE && e.chaseTimer < JELLY_GIVE_UP) {
-          // Perseguição
-          e.chaseTimer++;
-          const norm = Math.max(dist, 1);
-          e.vx += (dx / norm) * JELLY_SPEED * 0.08;
-          e.vy += (dy / norm) * JELLY_SPEED * 0.08;
-        } else if (dist > JELLY_CHASE_RANGE * 1.4) {
-          // Reset timer quando player vai longe
-          e.chaseTimer = 0;
-        }
-
-        // Arrasto + oscilação
-        e.vx *= 0.94;
-        e.vy *= 0.94;
-        e.vx += Math.sin(this._frame * 0.03 + e.phase) * 0.06;
-        e.vy += Math.sin(this._frame * 0.04 + e.phase + 1) * 0.04;
-
-        e.x += e.vx;
-        e.y += e.vy;
-
-        // Mantém na água
-        e.x = Math.max(-e.w, Math.min(e.x, WORLD_W));
-        e.y = Math.max(10,   Math.min(e.y, H - e.h - 20));
+    for (const p of this.perigos) {
+      p.x += p.vx * pressa;
+      if (p.tipo === 'rede') {
+        p.y = p.baseY + Math.sin(this.passo * 0.02 + p.fase) * 14;
+        if (p.vx > 0 && p.x > MUNDO_L + 60) { p.x = -60 - p.w; p.baseY = 80 + this.rnd() * 140; }
+        if (p.vx < 0 && p.x < -60 - p.w) { p.x = MUNDO_L + 60; p.baseY = 80 + this.rnd() * 140; }
+      } else {
+        p.y = p.baseY + Math.sin(this.passo * 0.015 + p.fase) * 20;
+        if ((p.x < 20 && p.vx < 0) || (p.x > MUNDO_L - 20 - p.w && p.vx > 0)) p.vx = -p.vx;
       }
     }
   }
 
-  _checkEnemyCollision() {
-    const p = this.player;
-    for (const e of this._enemies) {
-      if (p.intersects(e)) {
-        const msg = e.type === 'shark' ? '🦈 Tubarão! −1❤️' : '🪼 Água-viva! −1❤️';
-        this._onDamage(e.x + e.w / 2, e.y + e.h / 2, msg);
-        return;
+  _moverEnfeites() {
+    for (const t of this.tubaroes) {
+      t.x += t.vx;
+      if (t.x > MUNDO_L + 120) t.x = -120;
+      if (t.x < -120) t.x = MUNDO_L + 120;
+    }
+    for (const f of this.peixes) {
+      f.x += f.vel * f.dir;
+      if (f.x > MUNDO_L + 30) f.x = -30;
+      if (f.x < -30) f.x = MUNDO_L + 30;
+    }
+    for (const b of this.bolhas) { b.y -= 0.7; b.vida--; }
+    this.bolhas = this.bolhas.filter((b) => b.vida > 0 && b.y > SUPERFICIE);
+    for (const a of this.animais) if (a.livre && a.saida < 1) a.saida = Math.min(1, a.saida + 1 / 90);
+    for (const f of this.fluxo) {
+      if (!this.movimentoReduzido) f.y -= 0.35;
+      f.vida--;
+    }
+    this.fluxo = this.fluxo.filter((f) => f.vida > 0);
+  }
+
+  _centro() {
+    const m = this.mergulhador;
+    return { x: m.x + m.w / 2, y: m.y + m.h / 2 };
+  }
+
+  _soltarAnimais() {
+    const c = this._centro();
+    for (const a of this.animais) {
+      if (a.livre) continue;
+      const perto = Math.hypot(c.x - a.x, c.y - a.y) <= RAIO_SOLTAR;
+      if (!perto) {
+        a.progresso = Math.max(0, a.progresso - 1 / 24);
+        if (a.progresso === 0) a.avisado = false;
+        continue;
       }
+      a.progresso = Math.min(1, a.progresso + 1 / PASSOS_SOLTAR);
+      if (!a.avisado) {
+        a.avisado = true;
+        this.hud.anunciar(`Soltando ${a.especie === 'dugongo' ? 'o dugongo' : 'a tartaruga'}. Fique perto.`);
+      }
+      if (a.progresso < 1) continue;
+
+      a.livre = true;
+      this.livres++;
+      this.score.add(PONTOS_ANIMAL);
+      this._flutuar(a.x, a.y - a.h, `${NOME[a.especie]} livre! +${PONTOS_ANIMAL}`, '#ffe066');
+      this.hud.definir('livres', `${this.livres} de ${ANIMAIS.length}`);
+      this.hud.progresso(this.livres / ANIMAIS.length);
+      this.hud.anunciar(`${NOME[a.especie]} livre! Faltam ${ANIMAIS.length - this.livres}.`);
+      if (this.livres >= ANIMAIS.length) { this._encerrar('vitoria'); return; }
     }
   }
 
-  /* ── Dano unificado ───────────────────────────────── */
+  _recolherItens() {
+    const c = this._centro();
+    for (const item of this.itens) {
+      if (item.recolhido || Math.hypot(c.x - item.x, c.y - item.y) > RAIO_RECOLHER) continue;
+      item.recolhido = true;
+      this.recolhidos++;
+      if (item.tipo === 'rede') this.redesRecolhidas++;
+      this.score.add(PONTOS_ITEM);
+      const texto = `${item.def.nome} ${item.def.recolhido}`;
+      this._flutuar(item.x, item.y - 18, `${texto} +${PONTOS_ITEM}`, '#9be7ff');
+      this.hud.definir('recolhidos', `${this.recolhidos} de ${TOTAL_ITENS}`);
+      this.hud.anunciar(`${texto}.`);
+    }
+  }
 
-  _onDamage(worldX, worldY, msg) {
-    this._hitCooldown = HIT_COOLDOWN;
-    const sx = worldX - this.world.cameraX;
-    this.particles.spawnRadial(sx, worldY, '#e67e22', 8, 2, 4);
-    this.particles.spawnFloat(sx, worldY - 22, msg, '#ff6b6b', 14);
-    const dir = (this.player.x + this.player.w / 2) > worldX ? 1 : -1;
-    this.player.vx = dir * 5;
-    this.player.vy = -3;
+  _respirar() {
+    this.respirando = this.mergulhador.y <= SUPERFICIE;
+    const antes = this.ar;
+    this.ar = this.respirando
+      ? Math.min(AR_MAX, this.ar + AR_RECARGA)
+      : Math.max(0, this.ar - AR_GASTO);
+
+    if (Math.ceil(antes) !== Math.ceil(this.ar)) this.hud.definir('ar', `${Math.ceil(this.ar)}%`);
+    const pouco = this.ar < AR_POUCO;
+    if (pouco !== this.arPouco) {
+      this.arPouco = pouco;
+      this.hud.alerta('ar', pouco);
+      if (pouco) this.hud.anunciar('Pouco ar! Suba para respirar.');
+    }
+    if (this.ar <= 0) this._encerrar('ar');
+  }
+
+  _verificarDanos() {
+    if (this.invulneravel > 0) { this.invulneravel--; return; }
+    const m = this.mergulhador;
+    const corpo = { x: m.x + 3, y: m.y + 3, w: m.w - 6, h: m.h - 6 };
+
+    for (const p of this.perigos) {
+      const folga = p.tipo === 'rede' ? 5 : 3;
+      const caixa = { x: p.x + folga, y: p.y + folga, w: p.w - folga * 2, h: p.h - folga * 2 };
+      if (caixasSeTocam(corpo, caixa)) { this._dano(p.tipo, p.x + p.w / 2); return; }
+    }
+    for (const o of this.ouricos) {
+      if (caixasSeTocam(corpo, o)) { this._dano('ourico', o.x + o.w / 2); return; }
+    }
+  }
+
+  _dano(causa, deOndeX) {
+    const m = this.mergulhador;
+    this.invulneravel = INVULNERAVEL;
+    this.ultimoDano = causa;
+    this.danos[causa]++;
+    const lado = m.x + m.w / 2 >= deOndeX ? 1 : -1;
+    m.vx = lado * 3;
+    m.vy = causa === 'ourico' ? -3 : -1.5;
+    const texto = { rede: 'Preso na rede! -1 vida', aguaViva: 'Água-viva! -1 vida', ourico: 'Ouriço! -1 vida' }[causa];
+    this._flutuar(m.x + m.w / 2, m.y - 6, texto, '#ff8a80');
     this.lives.lose();
+    this.hud.anunciar(`${texto.replace('-1 vida', 'Perdeu uma vida.')}`);
+    if (this.lives.isDepleted()) this._encerrar('vidas');
   }
 
-  /* ── Progressão ───────────────────────────────────── */
+  _flutuar(x, y, texto, cor) {
+    this.fluxo.push({ x, y, texto, cor, vida: 80 });
+  }
 
-  _checkAnimalProximity() {
-    const px = this.player.x + this.player.w / 2;
-    const py = this.player.y + this.player.h / 2;
-    for (const a of this.animals) {
-      if (a.freed) continue;
-      const dx = px - a.x, dy = py - a.y;
-      if (dx * dx + dy * dy > FREE_RADIUS * FREE_RADIUS) continue;
-      a.freed = true;
-      this.freedCount++;
-      const sx = a.x - this.world.cameraX;
-      this.score.add(100);
-      this.particles.spawnRadial(sx, a.y, a.type === 'turtle' ? '#2ecc71' : '#3498db', 10, 2, 5);
-      this.particles.spawnFloat(sx, a.y - 28,
-        `${a.type === 'turtle' ? 'Tartaruga livre' : 'Dugongo livre'}! +100`, '#ffd600', 16);
-      this.hud.setText('freed', this.freedCount);
-      if (this.freedCount >= TOTAL_ANIMALS)
-        this._setTimeout(() => this._endWithResult(true, 'win'), 700);
+  // Estado legível de fora do canvas, para leitor de tela e testes: onde o
+  // mergulhador está, o animal preso mais perto e o perigo mais perto.
+  _expor() {
+    const c = this._centro();
+    const d = this.raiz.dataset;
+    const definir = (chave, valor) => { if (d[chave] !== valor) d[chave] = valor; };
+
+    let alvo = null;
+    for (const a of this.animais) {
+      if (a.livre) continue;
+      if (!alvo || Math.hypot(c.x - a.x, c.y - a.y) < Math.hypot(c.x - alvo.x, c.y - alvo.y)) alvo = a;
     }
+    const maisPerto = (lista) => {
+      let melhor = null;
+      let menor = Infinity;
+      for (const p of lista) {
+        const dist = Math.hypot(c.x - (p.x + p.w / 2), c.y - (p.y + p.h / 2));
+        if (dist < menor) { menor = dist; melhor = p; }
+      }
+      return melhor;
+    };
+    const centro = (p) => (p ? `${Math.round(p.x + p.w / 2)},${Math.round(p.y + p.h / 2)}` : '');
+    const perigo = maisPerto(this.perigos);
+    const rede = maisPerto(this.perigos.filter((p) => p.tipo === 'rede'));
+
+    definir('livres', String(this.livres));
+    definir('recolhidos', String(this.recolhidos));
+    definir('ar', String(Math.ceil(this.ar)));
+    definir('tempo', String(this.restante));
+    definir('mergulhador', `${Math.round(c.x)},${Math.round(c.y)}`);
+    definir('alvo', alvo ? `${Math.round(alvo.x)},${Math.round(alvo.y)}` : '');
+    definir('alvoNome', alvo ? alvo.especie : '');
+    definir('soltando', String(Math.round((alvo?.progresso ?? 0) * 100)));
+    definir('perigo', centro(perigo));
+    definir('perigoTipo', perigo ? perigo.tipo : '');
+    definir('rede', centro(rede));
   }
 
-  _checkTrashProximity() {
-    const px = this.player.x + this.player.w / 2;
-    const py = this.player.y + this.player.h / 2;
-    for (const tr of this._trash) {
-      if (tr.collected) continue;
-      const dx = px - tr.x, dy = py - tr.y;
-      if (dx * dx + dy * dy > TRASH_RADIUS * TRASH_RADIUS) continue;
-      tr.collected = true;
-      this.trashCollected++;
-      const sx = tr.x - this.world.cameraX;
-      this.score.add(15);
-      this.particles.spawnRadial(sx, tr.y, '#fbbf24', 6, 1.5, 3);
-      this.particles.spawnFloat(sx, tr.y - 20, `♻️ +15`, '#fbbf24', 13);
-      this.hud.setText('trash', this.trashCollected);
-    }
-  }
-
-  /* ── Loop: draw ───────────────────────────────────── */
+  /* ── Desenho ────────────────────────────────────────────────────────── */
 
   draw() {
-    const ctx = this.ctx;
-    const W   = this.canvas.width;
-    ctx.clearRect(0, 0, W, this.canvas.height);
-    this.drawBackground(ctx);
+    const { ctx, W, H } = this;
+    if (!ctx || !W) return;
+    const s = this.escala;
+    ctx.clearRect(0, 0, W, H);
+    this._desenharAgua(ctx);
 
     ctx.save();
-    ctx.translate(-Math.round(this.world.cameraX), 0);
-    this._drawDecorations(ctx);
-    // Plataformas estáticas + coral + espinhos (baked): 1 drawImage por frame
-    if (this._platCache) ctx.drawImage(this._platCache, 0, 0);
-    // Plataformas dinâmicas: apenas redes em movimento
-    for (const def of this.world.getVisiblePlatforms(W))
-      if (def.type === 'hazard' && def.data?.moving) this._drawPlatform(ctx, def);
-    this._drawTrash(ctx);
-    this._drawAnimals(ctx);
-    this._drawEnemies(ctx);
-    this._drawPlayer(ctx, this.player);
+    ctx.scale(s, s);
+    ctx.translate(-this.camX, 0);
+    this._desenharFundoDoMar(ctx);
+    for (const t of this.tubaroes) this._desenharTubarao(ctx, t);
+    this._desenharPeixes(ctx);
+    for (const p of this.plataformas) this._desenharPlataforma(ctx, p);
+    for (const o of this.ouricos) this._desenharOurico(ctx, o);
+    this._desenharItens(ctx);
+    for (const a of this.animais) this._desenharAnimal(ctx, a);
+    for (const p of this.perigos) {
+      if (p.tipo === 'rede') this._desenharRedeADeriva(ctx, p);
+      else this._desenharAguaViva(ctx, p);
+    }
+    this._desenharMergulhador(ctx);
+    this._desenharBolhas(ctx);
     ctx.restore();
 
-    this.drawForeground(ctx);
+    this._desenharNomes(ctx);
+    this._desenharFlutuantes(ctx);
+    this._desenharAvisos(ctx);
   }
 
-  /* ── Hooks obrigatórios ───────────────────────────── */
-
-  onPlayerLand(platform) {
-    if (this.player.vy > 2.5)
-      this.particles.spawnBurst(
-        this.player.x + this.player.w / 2 - this.world.cameraX,
-        this.player.getBottom(), 'rgba(100,185,255,0.65)', 6, 0.018);
-
-    if (platform?.data?.breakable && platform.data.hits > 0) {
-      platform.data.hits--;
-      if (platform.data.hits <= 0) {
-        const sx = platform.x + platform.w / 2 - this.world.cameraX;
-        this.particles.spawnBurst(sx, platform.y, '#f59e0b', 10, 0.06);
-        this.particles.spawnFloat(sx, platform.y - 14, '💥 Plataforma destruída!', '#fbbf24', 12);
-        this._setTimeout(() => { this.world.removePlatform(platform); this._buildPlatCache(); }, 200);
-      }
-    }
+  _tela(x, y) {
+    return { x: (x - this.camX) * this.escala, y: y * this.escala };
   }
 
-  onPlayerFall() { this.player.reset(45, 25); }
-
-  /* ── Fundo ────────────────────────────────────────── */
-
-  drawBackground(ctx) {
-    const W = this.canvas.width, H = this.canvas.height;
-    const t = this._frame * 0.009;
-
-    // Gradiente cacheado, recriado apenas se o canvas mudar de tamanho
-    if (this._bgGradH !== H) {
-      this._bgGrad  = ctx.createLinearGradient(0, 0, 0, H);
-      this._bgGrad.addColorStop(0,   '#0a3d5c');
-      this._bgGrad.addColorStop(0.3, '#0d4f6e');
-      this._bgGrad.addColorStop(1,   '#061c2e');
-      this._bgGradH = H;
+  _desenharAgua(ctx) {
+    const { W, H } = this;
+    const s = this.escala;
+    if (this._gradienteH !== H) {
+      this._gradiente = ctx.createLinearGradient(0, 0, 0, H);
+      this._gradiente.addColorStop(0, '#0d5a7e');
+      this._gradiente.addColorStop(0.35, '#0b4566');
+      this._gradiente.addColorStop(1, '#061c2e');
+      this._gradienteH = H;
     }
-    ctx.fillStyle = this._bgGrad;
+    ctx.fillStyle = this._gradiente;
     ctx.fillRect(0, 0, W, H);
 
-    // Raios de luz: todos num único path → 1 fill() em vez de 3
+    // Raios de luz vindos da superfície
+    const t = this.movimentoReduzido ? 0 : this.passo * 0.008;
     ctx.save();
-    ctx.globalAlpha = 0.044; ctx.fillStyle = '#7dd3fc';
+    ctx.globalAlpha = 0.05;
+    ctx.fillStyle = '#9be7ff';
     ctx.beginPath();
-    for (let i = 0; i < 3; i++) {
-      const rx = W * (0.15 + i * 0.35) + Math.sin(t + i * 1.2) * 18;
-      ctx.moveTo(rx - 14, 0); ctx.lineTo(rx + 14, 0);
-      ctx.lineTo(rx + 65, H); ctx.lineTo(rx - 65, H);
+    for (let i = 0; i < 4; i++) {
+      const rx = W * (0.12 + i * 0.26) + Math.sin(t + i * 1.3) * 14;
+      ctx.moveTo(rx - 12, 0); ctx.lineTo(rx + 12, 0);
+      ctx.lineTo(rx + 70, H); ctx.lineTo(rx - 70, H);
       ctx.closePath();
     }
     ctx.fill();
     ctx.restore();
 
+    // Superfície: acima dela é onde se respira
+    const linha = SUPERFICIE * s;
     ctx.save();
-    ctx.globalAlpha = 0.55; ctx.strokeStyle = '#7dd3fc';
-    ctx.lineWidth = 2; ctx.setLineDash([9, 7]);
-    ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(W, 2); ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(155, 231, 255, 0.16)';
+    ctx.fillRect(0, 0, W, linha);
+    ctx.strokeStyle = 'rgba(155, 231, 255, 0.7)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 7]);
+    ctx.beginPath(); ctx.moveTo(0, linha); ctx.lineTo(W, linha); ctx.stroke();
     ctx.restore();
+  }
 
-    // Bolhas: ctx.rect() acumula geometria → 1 ctx.fill() em vez de 40 fillRect()
-    if (this._bubbles.length) {
-      ctx.save();
-      ctx.fillStyle = 'rgba(180,222,255,0.72)';
+  _visivel(x, margem = 60) {
+    const largura = this.W / this.escala;
+    return x > this.camX - margem && x < this.camX + largura + margem;
+  }
+
+  _desenharFundoDoMar(ctx) {
+    const t = this.movimentoReduzido ? 0 : this.passo;
+    ctx.save();
+    ctx.globalAlpha = 0.6;
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    for (const cor of ['#1a6b3a', '#2d8b55']) {
+      ctx.strokeStyle = cor;
       ctx.beginPath();
-      for (const b of this._bubbles) {
-        const sx = b.x - this.world.cameraX;
-        if (sx < -10 || sx > W + 10) continue;
-        const d = b.r * 2 | 0;
-        ctx.rect(Math.round(sx - b.r), Math.round(b.y - b.r), d || 1, d || 1);
-      }
-      ctx.fill();
-      ctx.restore();
-    }
-  }
-
-  /* ── HUD / Foreground ─────────────────────────────── */
-
-  drawForeground(ctx) {
-    const W = this.canvas.width, H = this.canvas.height;
-    const t = this._frame * 0.016;
-    const frac = this.oxygen / OXYGEN_MAX;
-    const timeLeft = this.timer?.timeLeft ?? 0;
-
-    // Barra de oxigênio
-    const bx = 10, by = 10, bw = Math.min(W * 0.28, 180), bh = 13;
-    const oxyColor = frac > 0.5 ? '#38bdf8' : frac > 0.25 ? '#fbbf24' : '#ef4444';
-    ctx.save();
-    ctx.fillStyle = 'rgba(0,0,0,0.50)';
-    ctx.beginPath(); ctx.roundRect(bx - 2, by - 2, bw + 4, bh + 4, 6); ctx.fill();
-    if (frac > 0) {
-      ctx.fillStyle = oxyColor; ctx.globalAlpha = 0.88;
-      ctx.beginPath(); ctx.roundRect(bx, by, bw * frac, bh, 4); ctx.fill();
-    }
-    ctx.globalAlpha = 1; ctx.fillStyle = '#e0f4ff';
-    ctx.font = `bold ${Math.round(bh * 0.80)}px sans-serif`;
-    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    ctx.fillText(`🌬️ ${Math.round(this.oxygen)}%`, bx + 4, by + 1);
-    ctx.restore();
-
-    // Aviso de oxigênio baixo
-    if (frac < 0.25) {
-      ctx.save();
-      ctx.globalAlpha = 0.20 + Math.sin(t * 6) * 0.16;
-      ctx.fillStyle = '#ef4444'; ctx.fillRect(0, 0, W, H);
-      ctx.globalAlpha = 0.92; ctx.fillStyle = '#fff1f0';
-      ctx.font = `bold ${Math.round(W * 0.026)}px sans-serif`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      ctx.fillText('⚠️ OXIGÊNIO BAIXO! Vá à superfície!', W / 2, by + bh + 6);
-      ctx.restore();
-    }
-
-    // Aviso de tempo baixo
-    if (timeLeft <= 15 && timeLeft > 0) {
-      ctx.save();
-      ctx.globalAlpha = 0.18 + Math.sin(t * 8) * 0.14;
-      ctx.fillStyle = '#f59e0b'; ctx.fillRect(0, 0, W, H);
-      ctx.globalAlpha = 0.95; ctx.fillStyle = '#fef3c7';
-      ctx.font = `bold ${Math.round(W * 0.026)}px sans-serif`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-      ctx.fillText(`⏳ ${timeLeft}s restantes!`, W / 2, H - 6);
-      ctx.restore();
-    }
-
-    // Borda de hit
-    if (this._hitCooldown > 0 && Math.floor(this._hitCooldown / 6) % 2 === 0) {
-      ctx.save();
-      ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 6; ctx.globalAlpha = 0.75;
-      ctx.strokeRect(0, 0, W, H);
-      ctx.restore();
-    }
-
-    // Indicador de superfície
-    if (this.player.y <= 6 && this.oxygen < OXYGEN_MAX) {
-      ctx.save();
-      ctx.globalAlpha = 0.85; ctx.fillStyle = '#38bdf8';
-      ctx.font = `bold ${Math.round(W * 0.022)}px sans-serif`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      ctx.fillText('💨 Recarregando oxigênio…', W / 2, by + bh + 6);
-      ctx.restore();
-    }
-
-    // Dica inicial
-    if (this._frame < 280) {
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, (280 - this._frame) / 60);
-      ctx.fillStyle = '#7dd3fc'; ctx.font = `${Math.round(W * 0.018)}px sans-serif`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-      ctx.fillText('Chegue perto dos animais presos para libertar · colete os resíduos · fuja de tubarões e águas-vivas', W / 2, H - 4);
-      ctx.restore();
-    }
-
-    this.particles.draw(ctx);
-  }
-
-  /* ── Renderização: plataformas ────────────────────── */
-
-  _drawPlatform(ctx, def) {
-    const { x, y, w, h, type, data } = def;
-
-    if (type === 'hazard') {
-      // Textura da rede cacheada por (w×h), evita N² lineTo por frame
-      const netKey = `${w}x${h}`;
-      if (!this._netCache) this._netCache = new Map();
-      if (!this._netCache.has(netKey)) {
-        const oc  = new OffscreenCanvas(w, h);
-        const oc2 = oc.getContext('2d');
-        oc2.fillStyle = 'rgba(175,95,18,0.22)';
-        oc2.fillRect(0, 0, w, h);
-        oc2.strokeStyle = '#b5651d'; oc2.lineWidth = 1.2; oc2.globalAlpha = 0.68;
-        const step = 18;
-        // Grade diagonal simples (sem sin, estática, pré-renderizada)
-        for (let lx = 0; lx <= w; lx += step) {
-          oc2.beginPath(); oc2.moveTo(lx, 0); oc2.lineTo(lx, h); oc2.stroke();
-        }
-        for (let ly = 0; ly <= h; ly += step) {
-          oc2.beginPath(); oc2.moveTo(0, ly); oc2.lineTo(w, ly); oc2.stroke();
-        }
-        // Diagonais
-        oc2.globalAlpha = 0.35;
-        for (let lx = -h; lx <= w; lx += step) {
-          oc2.beginPath(); oc2.moveTo(lx, 0); oc2.lineTo(lx + h, h); oc2.stroke();
-        }
-        this._netCache.set(netKey, oc);
-      }
-      ctx.save();
-      ctx.drawImage(this._netCache.get(netKey), x, y);
-      ctx.globalAlpha = 0.65 + Math.sin(this._frame * 0.05) * 0.22;
-      { const sp = emojiSprite('🕸️', 13); ctx.drawImage(sp, Math.round(x + w / 2 - sp.width / 2), Math.round(y + h / 2 - sp.height / 2)); }
-      if (data?.moving) {
-        ctx.globalAlpha = 0.55; ctx.fillStyle = '#fbbf24';
-        ctx.font = '10px sans-serif'; ctx.fillText('↔', x + w / 2, y - 7);
-      }
-      ctx.restore();
-      return;
-    }
-
-    const kind = data?.kind ?? 'rock';
-
-    if (kind === 'floor') {
-      ctx.fillStyle = '#1e3a14'; ctx.fillRect(x, y, w, h);
-      ctx.fillStyle = '#2d5a20';
-      for (let i = 0; i < w; i += 14) {
-        ctx.beginPath(); ctx.arc(x + i + 6, y + 4, 3, 0, Math.PI * 2); ctx.fill();
-      }
-      return;
-    }
-
-    const palettes = {
-      coral: { base: '#7b3b12', top: '#c06030' },
-      rock:  { base: '#3a4556', top: '#5c6e84' },
-      hull:  { base: '#252e3c', top: '#3c4e62' },
-    };
-    const c = palettes[kind] ?? palettes.rock;
-
-    ctx.save();
-    // Plataforma quebrável: trinca visual quando hits = 1
-    if (data?.breakable && data.hits <= 1) {
-      ctx.fillStyle = 'rgba(239,68,68,0.18)'; ctx.fillRect(x, y, w, h);
-    }
-    ctx.fillStyle = c.base;
-    ctx.beginPath(); ctx.roundRect(x, y + 4, w, h - 4, 3); ctx.fill();
-    ctx.fillStyle = c.top;
-    ctx.beginPath(); ctx.roundRect(x + 2, y, w - 4, 8, 3); ctx.fill();
-    if (data?.breakable) {
-      // Linhas de trinca
-      ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(x + w * 0.3, y); ctx.lineTo(x + w * 0.4, y + h); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x + w * 0.65, y); ctx.lineTo(x + w * 0.55, y + h); ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  /* ── Renderização: player ─────────────────────────── */
-
-  _drawPlayer(ctx, body) {
-    const { x, y, w, h } = body;
-    const hit = this._hitCooldown > 0 && Math.floor(this._hitCooldown / 5) % 2 === 0;
-    const sp  = emojiSprite('🤿', Math.round(h * 1.12));
-    ctx.save();
-    if (hit) ctx.globalAlpha = 0.28;
-    ctx.translate(x + w / 2, y + h / 2);
-    if (this._swimming) ctx.rotate(Math.sin(this._frame * 0.28) * 0.10);
-    ctx.drawImage(sp, -sp.width / 2, -sp.height / 2);
-    ctx.restore();
-  }
-
-  /* ── Renderização: animais ────────────────────────── */
-
-  _drawAnimals(ctx) {
-    const t  = this._frame;
-    const spTurtle = emojiSprite('🐢', 22);
-    const spDugong = spriteDoDugongo();
-    ctx.save();
-    // Halos: todos num único path → 1 fill() em vez de 8 fillRect()
-    ctx.fillStyle = '#fbbf24'; ctx.globalAlpha = 0.30;
-    ctx.beginPath();
-    for (const a of this.animals) {
-      if (a.freed) continue;
-      const bob = Math.sin(t * 0.052 + a.phase) * 3;
-      ctx.rect(Math.round(a.x - 17), Math.round(a.y + bob - 17), 34, 34);
-    }
-    ctx.fill();
-    // Sprites (drawImage não é batchable)
-    ctx.globalAlpha = 1;
-    for (const a of this.animals) {
-      if (a.freed) continue;
-      const bob = Math.sin(t * 0.052 + a.phase) * 3;
-      const sp  = a.type === 'turtle' ? spTurtle : spDugong;
-      ctx.drawImage(sp, Math.round(a.x - sp.width / 2), Math.round(a.y + bob - sp.height / 2));
-    }
-    ctx.restore();
-  }
-
-  /* ── Renderização: resíduos ───────────────────────── */
-
-  _drawTrash(ctx) {
-    const t = this._frame;
-    ctx.save();
-    for (const tr of this._trash) {
-      if (tr.collected) continue;
-      const bob = Math.sin(t * 0.045 + tr.phase) * 2;
-      const sp  = emojiSprite(tr.emoji, 17);
-      ctx.globalAlpha = 0.88;
-      ctx.drawImage(sp, Math.round(tr.x - sp.width / 2), Math.round(tr.y + bob - sp.height / 2));
-    }
-    ctx.restore();
-  }
-
-  /* ── Renderização: inimigos ───────────────────────── */
-
-  _drawEnemies(ctx) {
-    const t = this._frame;
-    for (const e of this._enemies) {
-      ctx.save();
-
-      if (e.type === 'shark') {
-        // Cache permanente: tubarão não anima forma, só posição
-        if (!e._sharkOc) {
-          const pad = 5;
-          const cy  = Math.ceil(e.h * 1.2 + pad);
-          e._sharkOc = new OffscreenCanvas(e.w + pad * 2, Math.ceil(e.h * 2 + pad * 2));
-          e._sharkCx = e.w / 2 + pad;
-          e._sharkCy = cy;
-          const oc = e._sharkOc.getContext('2d');
-          oc.translate(e._sharkCx, e._sharkCy);
-          oc.scale(-1, 1);
-          oc.fillStyle = '#64748b';
-          oc.beginPath(); oc.ellipse(0, 0, e.w / 2, e.h / 2, 0, 0, Math.PI * 2); oc.fill();
-          oc.beginPath();
-          oc.moveTo(-e.w * 0.48, 0);
-          oc.lineTo(-e.w * 0.78, -e.h * 0.70);
-          oc.lineTo(-e.w * 0.78,  e.h * 0.70);
-          oc.closePath(); oc.fill();
-          oc.fillStyle = '#475569';
-          oc.beginPath();
-          oc.moveTo(e.w * 0.05, -e.h * 0.45);
-          oc.lineTo(e.w * 0.28, -e.h * 1.18);
-          oc.lineTo(e.w * 0.50, -e.h * 0.45);
-          oc.closePath(); oc.fill();
-          oc.fillStyle = '#fff';
-          oc.beginPath(); oc.arc(e.w * 0.30, -e.h * 0.08, 3.5, 0, Math.PI * 2); oc.fill();
-          oc.fillStyle = '#000';
-          oc.beginPath(); oc.arc(e.w * 0.30, -e.h * 0.08, 2,   0, Math.PI * 2); oc.fill();
-        }
-        ctx.drawImage(e._sharkOc,
-          e.x + e.w / 2 - e._sharkCx,
-          e.y + e.h / 2 - e._sharkCy);
-
-      } else if (e.type === 'jelly') {
-        // Cache temporal por medusa: 1 arc + 5 bezier → 1 drawImage por frame
-        if (!e._jellyOc) {
-          const pad = 10;
-          e._jellyOc  = new OffscreenCanvas(e.w + pad * 2, e.h + pad);
-          e._jellyCx  = e.w / 2 + pad;
-          e._jellyCy  = Math.round(e.h * 0.3) + pad;
-          e._jellyTick = -99;
-        }
-        if (this._frame - e._jellyTick >= 3) {
-          e._jellyTick = this._frame;
-          const oc = e._jellyOc.getContext('2d');
-          oc.clearRect(0, 0, e._jellyOc.width, e._jellyOc.height);
-          oc.save(); oc.translate(e._jellyCx, e._jellyCy);
-          oc.globalAlpha = 0.72;
-          oc.fillStyle = 'rgba(192,132,252,0.80)';
-          oc.beginPath();
-          oc.arc(0, 0, e.w / 2, Math.PI, 0); oc.closePath(); oc.fill();
-          oc.strokeStyle = 'rgba(192,132,252,0.60)'; oc.lineWidth = 1.4;
-          for (let i = 0; i < 5; i++) {
-            const tx  = -e.w * 0.38 + i * (e.w * 0.19);
-            const mid = Math.sin(t * 0.14 + i) * 5;
-            oc.beginPath(); oc.moveTo(tx, 3);
-            oc.lineTo(tx + mid, e.h * 0.45);
-            oc.lineTo(tx + Math.sin(t * 0.09 + i * 0.8) * 4, e.h * 0.85);
-            oc.stroke();
-          }
-          oc.restore();
-        }
-        const bob = Math.sin(t * 0.10 + e.phase) * 4;
-        ctx.drawImage(e._jellyOc,
-          e.x + e.w / 2 - e._jellyCx,
-          e.y + e.h * 0.3 + bob - e._jellyCy);
-      }
-
-      ctx.restore();
-    }
-  }
-
-  /* ── Decorações ───────────────────────────────────── */
-
-  _drawDecorations(ctx) {
-    // Algas: batched por cor → 2 stroke() em vez de 30 (cada stroke() = 1 GPU flush)
-    const t   = this._frame;
-    const cam = this.world.cameraX;
-    const vW  = this.canvas.width;
-    ctx.save();
-    ctx.globalAlpha = 0.58;
-    ctx.lineWidth = 2.8; ctx.lineCap = 'round';
-    for (const color of ['#1a6b3a', '#2d8b55']) {
-      ctx.strokeStyle = color;
-      ctx.beginPath();
-      for (const d of this._decorations) {
-        if (d.type !== 'seaweed' || d.color !== color) continue;
-        if (d.x < cam - 80 || d.x > cam + vW + 80) continue;
-        const sway = Math.sin(t * 0.042 + d.phase) * 7;
-        ctx.moveTo(d.x, d.y);
-        ctx.lineTo(d.x + sway * 0.5, d.y - d.height * 0.5);
-        ctx.lineTo(d.x + sway * 0.5, d.y - d.height);
+      for (const a of this.algas) {
+        if (a.cor !== cor || !this._visivel(a.x)) continue;
+        const balanco = Math.sin(t * 0.04 + a.fase) * 5;
+        ctx.moveTo(a.x, FUNDO_Y);
+        ctx.quadraticCurveTo(a.x + balanco, FUNDO_Y - a.altura * 0.5, a.x + balanco * 0.6, FUNDO_Y - a.altura);
       }
       ctx.stroke();
     }
+    for (const c of this.corais) {
+      if (!this._visivel(c.x)) continue;
+      ctx.fillStyle = c.cor;
+      ctx.beginPath();
+      ctx.arc(c.x, FUNDO_Y - c.tam * 8, c.tam * 8, Math.PI, Math.PI * 2);
+      ctx.arc(c.x - c.tam * 7, FUNDO_Y - c.tam * 15, c.tam * 5, Math.PI, Math.PI * 2);
+      ctx.arc(c.x + c.tam * 7, FUNDO_Y - c.tam * 12, c.tam * 6, Math.PI, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
-    // Corais: baked no _platCache (estáticos), não renderizados aqui
 
-    // Peixes decorativos: sprite por objeto (elimina ellipse+fill por frame)
+    // Leito de areia
+    const inicio = Math.max(-200, this.camX - 20);
+    const fim = this.camX + this.W / this.escala + 20;
+    ctx.fillStyle = '#3b3a26';
+    ctx.fillRect(inicio, FUNDO_Y, fim - inicio, MUNDO_A - FUNDO_Y + 4);
+    ctx.fillStyle = '#5a5636';
+    ctx.fillRect(inicio, FUNDO_Y, fim - inicio, 3);
+  }
+
+  _desenharPlataforma(ctx, p) {
+    if (!this._visivel(p.x + p.w / 2, p.w)) return;
+    const cores = {
+      coral: ['#7b3b12', '#c06030'],
+      rocha: ['#3a4556', '#5c6e84'],
+      casco: ['#252e3c', '#3c4e62'],
+    }[p.tipo];
     ctx.save();
-    ctx.globalAlpha = 0.40;
-    for (const fish of this._fish) {
-      if (!fish._sprite) {
-        const ox = fish.size * 1.45 + 1;
-        const sw = Math.ceil(ox + fish.size + 2);
-        const sh = Math.ceil(fish.size * 1.2 + 4);
-        const oc = new OffscreenCanvas(sw, sh);
-        const o  = oc.getContext('2d');
-        const oy = sh / 2;
-        o.fillStyle = fish.color;
-        o.beginPath();
-        o.ellipse(ox, oy, fish.size, fish.size * 0.54, 0, 0, Math.PI * 2);
-        o.fill();
-        o.beginPath();
-        o.moveTo(ox - fish.size * 0.8,  oy);
-        o.lineTo(ox - fish.size * 1.45, oy - fish.size * 0.52);
-        o.lineTo(ox - fish.size * 1.45, oy + fish.size * 0.52);
-        o.closePath(); o.fill();
-        fish._sprite = oc;
-        fish._ox = ox; fish._oy = oy;
+    ctx.fillStyle = cores[0];
+    retanguloRedondo(ctx, p.x, p.y + 3, p.w, p.h - 3, 3);
+    ctx.fill();
+    ctx.fillStyle = cores[1];
+    retanguloRedondo(ctx, p.x + 2, p.y, p.w - 4, 6, 3);
+    ctx.fill();
+    if (p.tipo === 'casco') {
+      // Casco de barco afundado: rebites na chapa
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+      for (let x = p.x + 10; x < p.x + p.w - 6; x += 16) {
+        ctx.beginPath(); ctx.arc(x, p.y + 8, 1.4, 0, Math.PI * 2); ctx.fill();
       }
+    }
+    ctx.restore();
+  }
+
+  _desenharOurico(ctx, o) {
+    if (!this._visivel(o.x)) return;
+    const cx = o.x + o.w / 2;
+    const cy = o.y + o.h - 5;
+    ctx.save();
+    ctx.strokeStyle = '#2b1240';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    for (let i = 0; i <= 10; i++) {
+      const ang = Math.PI + (i / 10) * Math.PI;
+      ctx.moveTo(cx + Math.cos(ang) * 5, cy + Math.sin(ang) * 5);
+      ctx.lineTo(cx + Math.cos(ang) * 13, cy + Math.sin(ang) * 10);
+    }
+    ctx.stroke();
+    ctx.fillStyle = '#4a1d6b';
+    ctx.beginPath(); ctx.ellipse(cx, cy, 8, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#7b3fa3';
+    ctx.beginPath(); ctx.ellipse(cx - 2, cy - 2, 3, 2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  _desenharItens(ctx) {
+    for (const item of this.itens) {
+      if (item.recolhido || !this._visivel(item.x)) continue;
+      const img = this._imagem(item.def.src);
       ctx.save();
-      ctx.translate(fish.x, fish.y + Math.sin(fish.phase) * 2);
-      if (fish.dir < 0) ctx.scale(-1, 1);
-      ctx.drawImage(fish._sprite, -fish._ox, -fish._oy);
+      ctx.translate(item.x, item.y);
+      ctx.rotate(item.giro);
+      if (img) ctx.drawImage(img, -12, -12, 24, 24);
+      ctx.restore();
+    }
+  }
+
+  _desenharAnimal(ctx, a) {
+    if (!this._visivel(a.x)) return;
+    const t = this.movimentoReduzido ? 0 : this.passo;
+    if (a.livre) {
+      // Solto, nada para longe e some.
+      if (a.saida >= 1) return;
+      ctx.save();
+      ctx.globalAlpha = 1 - a.saida;
+      const sobe = this.movimentoReduzido ? 0 : a.saida * 60;
+      this._desenharEspecie(ctx, a, a.x + a.dir * sobe, a.y - sobe * 0.6);
+      ctx.restore();
+      return;
+    }
+
+    const balanco = Math.sin(t * 0.05 + a.x) * 1.5;
+    this._desenharEspecie(ctx, a, a.x, a.y + balanco);
+
+    // A rede em volta do animal
+    const rx = a.w / 2 + 8;
+    const ry = a.h / 2 + 8;
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(a.x, a.y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(214, 170, 100, 0.16)';
+    ctx.fill();
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(232, 196, 130, 0.85)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    for (let k = -rx - ry; k <= rx + ry; k += 6) {
+      ctx.moveTo(a.x + k - ry, a.y - ry); ctx.lineTo(a.x + k + ry, a.y + ry);
+      ctx.moveTo(a.x + k + ry, a.y - ry); ctx.lineTo(a.x + k - ry, a.y + ry);
+    }
+    ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = '#d9a35b';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.ellipse(a.x, a.y, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+    // Boias da rede
+    ctx.fillStyle = '#ff8c2b';
+    for (const dx of [-rx * 0.55, rx * 0.5]) {
+      ctx.beginPath(); ctx.arc(a.x + dx, a.y - ry * 0.86, 3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+
+    // Anel de progresso: o quanto falta para a rede soltar
+    const c = this._centro();
+    const perto = Math.hypot(c.x - a.x, c.y - a.y) < RAIO_SOLTAR * 2.2;
+    if (perto || a.progresso > 0) {
+      const r = rx + 6;
+      ctx.save();
+      ctx.lineWidth = 3.5 / this.escala;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.beginPath(); ctx.arc(a.x, a.y, r, 0, Math.PI * 2); ctx.stroke();
+      if (a.progresso > 0) {
+        ctx.strokeStyle = '#ffe066';
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, r, -Math.PI / 2, -Math.PI / 2 + a.progresso * Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  _desenharEspecie(ctx, a, x, y) {
+    if (a.especie === 'dugongo') this._desenharDugongo(ctx, x, y, a.dir);
+    else this._desenharTartaruga(ctx, x, y, a.dir);
+  }
+
+  // Tartaruga-marinha de lado: casco em domo, cabeça e nadadeiras.
+  _desenharTartaruga(ctx, x, y, dir) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(dir, 1);
+    ctx.fillStyle = '#8fae6a';
+    ctx.beginPath(); ctx.ellipse(-12, 6, 7, 3, 0.5, 0, Math.PI * 2); ctx.fill();          // nadadeira de trás
+    ctx.beginPath(); ctx.ellipse(8, 6, 11, 3.4, -0.45, 0, Math.PI * 2); ctx.fill();       // nadadeira da frente
+    ctx.beginPath(); ctx.ellipse(16, -1, 5.5, 4.2, 0, 0, Math.PI * 2); ctx.fill();        // cabeça
+    ctx.fillStyle = '#1d2b16';
+    ctx.beginPath(); ctx.arc(18, -2, 1.1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#5b6b2f';
+    ctx.beginPath(); ctx.ellipse(-1, 0, 14, 9, 0, Math.PI, Math.PI * 2); ctx.fill();      // casco
+    ctx.fillStyle = '#d8c98e';
+    ctx.fillRect(-15, 0, 28, 3);                                                          // plastrão
+    ctx.strokeStyle = '#3e4a1f';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(-8, -7); ctx.lineTo(-5, 0); ctx.moveTo(1, -9); ctx.lineTo(1, 0); ctx.moveTo(8, -7); ctx.lineTo(6, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Dugongo: corpo cinza arredondado, focinho largo virado para baixo e cauda
+  // em meia-lua, como a de uma baleia.
+  _desenharDugongo(ctx, x, y, dir) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(dir, 1);
+    ctx.fillStyle = '#7f8c96';
+    // Cauda em meia-lua
+    ctx.beginPath();
+    ctx.moveTo(-19, 0);
+    ctx.quadraticCurveTo(-27, -2, -30, -9);
+    ctx.quadraticCurveTo(-27, -1, -24, 0);
+    ctx.quadraticCurveTo(-27, 1, -30, 9);
+    ctx.quadraticCurveTo(-27, 2, -19, 2);
+    ctx.closePath();
+    ctx.fill();
+    // Corpo
+    ctx.fillStyle = '#98a5ae';
+    ctx.beginPath(); ctx.ellipse(-2, 0, 19, 9.5, 0, 0, Math.PI * 2); ctx.fill();
+    // Cabeça com o focinho largo para baixo
+    ctx.beginPath(); ctx.ellipse(15, 1.5, 8, 7, 0.25, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#8a979f';
+    retanguloRedondo(ctx, 17, 3, 8, 7, 3);
+    ctx.fill();
+    ctx.fillStyle = '#c4ccd2';
+    ctx.beginPath(); ctx.ellipse(-1, 4.5, 14, 3.5, 0, 0, Math.PI * 2); ctx.fill();         // barriga
+    ctx.fillStyle = '#7f8c96';
+    ctx.beginPath(); ctx.ellipse(7, 7, 5, 2.2, 0.7, 0, Math.PI * 2); ctx.fill();          // nadadeira
+    ctx.fillStyle = '#1f2a30';
+    ctx.beginPath(); ctx.arc(16, -1.5, 1.1, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  _desenharRedeADeriva(ctx, p) {
+    if (!this._visivel(p.x, 80)) return;
+    const cx = p.x + p.w / 2;
+    const cy = p.y + p.h / 2;
+    const raios = [1, 0.82, 0.95, 0.75, 1, 0.86, 0.92, 0.78];
+    const contorno = new Path2D();
+    raios.forEach((r, i) => {
+      const ang = (i / raios.length) * Math.PI * 2;
+      const px = cx + Math.cos(ang) * (p.w / 2) * r;
+      const py = cy + Math.sin(ang) * (p.h / 2) * r;
+      if (i === 0) contorno.moveTo(px, py); else contorno.lineTo(px, py);
+    });
+    contorno.closePath();
+    ctx.save();
+    ctx.fillStyle = 'rgba(110, 125, 70, 0.5)';
+    ctx.fill(contorno);
+    ctx.save();
+    ctx.clip(contorno);
+    ctx.strokeStyle = 'rgba(215, 222, 160, 0.85)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    for (let k = -p.w; k <= p.w * 2; k += 6) {
+      ctx.moveTo(p.x + k, p.y); ctx.lineTo(p.x + k - p.h, p.y + p.h);
+      ctx.moveTo(p.x + k - p.h, p.y); ctx.lineTo(p.x + k, p.y + p.h);
+    }
+    ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = '#c9c28a';
+    ctx.lineWidth = 1.6;
+    ctx.stroke(contorno);
+    // Corda solta e boias
+    ctx.beginPath();
+    ctx.moveTo(p.x + p.w * 0.85, cy + 6);
+    ctx.quadraticCurveTo(p.x + p.w + 6, cy + 14, p.x + p.w + 2, cy + 22);
+    ctx.stroke();
+    ctx.fillStyle = '#ff6b3d';
+    ctx.beginPath(); ctx.arc(p.x + p.w * 0.25, p.y + 3, 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x + p.w * 0.7, p.y + 2, 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  _desenharAguaViva(ctx, p) {
+    if (!this._visivel(p.x)) return;
+    const t = this.movimentoReduzido ? 0 : this.passo;
+    const cx = p.x + p.w / 2;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(214, 170, 255, 0.75)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const tx = p.x + 2 + i * ((p.w - 4) / 4);
+      ctx.moveTo(tx, p.y + 9);
+      ctx.quadraticCurveTo(tx + Math.sin(t * 0.1 + i) * 3, p.y + 16, tx + Math.sin(t * 0.07 + i) * 2, p.y + p.h);
+    }
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(200, 150, 255, 0.85)';
+    ctx.beginPath(); ctx.arc(cx, p.y + 9, p.w / 2, Math.PI, 0); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.beginPath(); ctx.ellipse(cx - 3, p.y + 4, 3, 2, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // Tubarão ao longe: só passa, não ataca ninguém.
+  _desenharTubarao(ctx, t) {
+    if (!this._visivel(t.x, 120)) return;
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    ctx.translate(t.x, t.y);
+    ctx.scale((t.vx >= 0 ? 1 : -1) * t.tam, t.tam);
+    ctx.fillStyle = '#9fb3c2';
+    ctx.beginPath(); ctx.ellipse(0, 0, 30, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-26, 0); ctx.lineTo(-42, -12); ctx.lineTo(-38, 0); ctx.lineTo(-42, 10); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-4, -7); ctx.lineTo(4, -20); ctx.lineTo(10, -7); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  _desenharPeixes(ctx) {
+    ctx.save();
+    ctx.globalAlpha = 0.45;
+    for (const f of this.peixes) {
+      if (!this._visivel(f.x)) continue;
+      ctx.fillStyle = f.cor;
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.scale(f.dir, 1);
+      ctx.beginPath(); ctx.ellipse(0, 0, f.tam, f.tam * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-f.tam * 0.8, 0); ctx.lineTo(-f.tam * 1.5, -f.tam * 0.5); ctx.lineTo(-f.tam * 1.5, f.tam * 0.5); ctx.closePath(); ctx.fill();
       ctx.restore();
     }
     ctx.restore();
   }
 
-  /* ── Fim de jogo ──────────────────────────────────── */
+  // Mergulhador de lado, com cilindro nas costas, máscara e nadadeiras.
+  _desenharMergulhador(ctx) {
+    const m = this.mergulhador;
+    const reduzido = this.movimentoReduzido;
+    const ferido = this.invulneravel > 0;
+    ctx.save();
+    if (ferido && !reduzido && Math.floor(this.invulneravel / 8) % 2 === 0) ctx.globalAlpha = 0.45;
+    ctx.translate(m.x + m.w / 2, m.y + m.h / 2);
+    ctx.scale(m.dir, 1);
+    if (!reduzido) ctx.rotate(Math.max(-0.35, Math.min(0.35, m.vy * 0.08)));
 
-  _endWithResult(success, reason) {
-    if (this._gameOverShown || !this.gameActive) return;
-    this._gameOverShown = true;
+    const batida = reduzido ? 0 : Math.sin(this.passo * (this.nadando || Math.abs(m.vx) > 0.5 ? 0.35 : 0.08)) * 3;
+    // Pernas e nadadeiras
+    ctx.fillStyle = '#16324a';
+    ctx.fillRect(-14, -1 + batida * 0.3, 9, 3.4);
+    ctx.fillRect(-14, 2 - batida * 0.3, 9, 3.4);
+    ctx.fillStyle = '#ffd43b';
+    ctx.beginPath(); ctx.moveTo(-14, 0 + batida * 0.5); ctx.lineTo(-21, -3 + batida); ctx.lineTo(-21, 3 + batida); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-14, 4 - batida * 0.5); ctx.lineTo(-21, 1 - batida); ctx.lineTo(-21, 7 - batida); ctx.closePath(); ctx.fill();
+    // Cilindro
+    ctx.fillStyle = '#ffb703';
+    retanguloRedondo(ctx, -6, -8.5, 13, 4.5, 2);
+    ctx.fill();
+    // Corpo
+    ctx.fillStyle = '#1f4e79';
+    retanguloRedondo(ctx, -7, -4.5, 17, 9, 4);
+    ctx.fill();
+    ctx.fillStyle = '#48cae4';
+    ctx.fillRect(-5, -0.8, 14, 1.8);
+    // Cabeça e máscara
+    ctx.fillStyle = '#1f4e79';
+    ctx.beginPath(); ctx.arc(12, -1, 4.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#bde0fe';
+    retanguloRedondo(ctx, 12.5, -4, 4.5, 3.6, 1.2);
+    ctx.fill();
+    ctx.fillStyle = '#f4a261';
+    ctx.beginPath(); ctx.arc(14.5, 2.5, 1.4, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
 
-    this.timer?.stop();
-
-    let oxyBonus = 0, timeBonus = 0;
-    if (success) {
-      oxyBonus  = Math.round(this.oxygen * 2);
-      timeBonus = Math.round((this.timer?.timeLeft ?? 0) * 3);
-      this.score.add(oxyBonus + timeBonus);
-      if (this.trashCollected >= TOTAL_TRASH) this.score.add(300); // bônus perfeito
+    if (ferido) {
+      // Contorno de aviso enquanto está protegido depois do dano.
+      ctx.save();
+      ctx.strokeStyle = '#ff8a80';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.ellipse(m.x + m.w / 2, m.y + m.h / 2, m.w / 2 + 6, m.h / 2 + 6, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
     }
+  }
 
-    super.endGame();
+  _desenharBolhas(ctx) {
+    if (!this.bolhas.length) return;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(200, 236, 255, 0.7)';
+    ctx.lineWidth = 0.8;
+    for (const b of this.bolhas) {
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
 
-    const isNewRecord = this.score.saveRecord();
-    if (success) this._store.setBool('completed', true);
-    this.hud.setVisible('bestWrap', this.score.bestScore > 0);
-    this.hud.setText('best', this.score.bestScore);
+  // O nome de cada animal preso, em cima da rede: a tela diz o que é um
+  // dugongo, não só desenha.
+  _desenharNomes(ctx) {
+    const tamanho = Math.round(Math.max(12, Math.min(15, this.H * 0.04)));
+    ctx.save();
+    ctx.font = `700 ${tamanho}px ${FONTE}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+    ctx.shadowBlur = 4;
+    for (const a of this.animais) {
+      if (a.livre || !this._visivel(a.x)) continue;
+      const p = this._tela(a.x, a.y - a.h / 2 - 9);
+      const meia = ctx.measureText(NOME[a.especie]).width / 2 + 4;
+      ctx.fillStyle = '#fff3c4';
+      ctx.fillText(NOME[a.especie], Math.max(meia, Math.min(this.W - meia, p.x)), p.y - 8);
+    }
+    ctx.restore();
+  }
 
-    const titles = { win:'🐢 Missão Cumprida!', oxygen:'💨 Sem Oxigênio!',
-                   lives:'🕸️ Enredado...', timeout:'⏰ Tempo Esgotado!' };
+  _desenharFlutuantes(ctx) {
+    if (!this.fluxo.length) return;
+    const tamanho = Math.round(Math.max(13, Math.min(18, this.H * 0.048)));
+    ctx.save();
+    ctx.font = `800 ${tamanho}px ${FONTE}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+    ctx.shadowBlur = 4;
+    for (const f of this.fluxo) {
+      const p = this._tela(f.x, f.y);
+      const largura = ctx.measureText(f.texto).width;
+      const x = Math.max(largura / 2 + 4, Math.min(this.W - largura / 2 - 4, p.x));
+      ctx.globalAlpha = Math.min(1, f.vida / 20);
+      ctx.fillStyle = f.cor;
+      ctx.fillText(f.texto, x, Math.max(tamanho, p.y));
+    }
+    ctx.restore();
+  }
 
-    const bonusRows = [];
-    if (oxyBonus  > 0) bonusRows.push({ html: `<div style="color:#7dd3fc;font-size:0.83rem;">🌬️ Bônus oxigênio: +${oxyBonus}</div>` });
-    if (timeBonus > 0) bonusRows.push({ html: `<div style="color:#a3e635;font-size:0.83rem;">⏱️ Bônus de tempo: +${timeBonus}</div>` });
-    if (this.trashCollected >= TOTAL_TRASH && success)
-      bonusRows.push({ html: `<div style="color:#fbbf24;font-size:0.83rem;">♻️ Limpeza total! +300</div>` });
+  _desenharAvisos(ctx) {
+    const { W, H } = this;
+    const tamanho = Math.round(Math.max(13, Math.min(18, W * 0.03, H * 0.05)));
+    const faixa = (texto, fundo, cor, y) => {
+      ctx.font = `800 ${tamanho}px ${FONTE}`;
+      const largura = Math.min(W - 12, ctx.measureText(texto).width + 24);
+      const altura = tamanho + 12;
+      ctx.fillStyle = fundo;
+      retanguloRedondo(ctx, (W - largura) / 2, y, largura, altura, 8);
+      ctx.fill();
+      ctx.fillStyle = cor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(texto, W / 2, y + altura / 2 + 1);
+    };
 
-    const wrapper = this.container.querySelector('.m5-wrap');
-    const overlay = GameOverlay.show(wrapper, {
-      title:      titles[reason] ?? (success ? '🐢 Vitória!' : '❌ Fim'),
-      titleColor: success ? '#2ecc71' : '#ff6b6b',
-      rows: [
-        GameOverlay.scoreRow(this.score.score),
-        { html: `<div style="color:#e0f4ff;">Animais soltos: <strong style="color:#fbbf24">${this.freedCount}/${TOTAL_ANIMALS}</strong></div>` },
-        { html: `<div style="color:#e0f4ff;">Resíduos coletados: <strong style="color:#fbbf24">${this.trashCollected}/${TOTAL_TRASH}</strong></div>` },
-        ...bonusRows,
+    ctx.save();
+    const topo = SUPERFICIE * this.escala + 6;
+    if (this.estado === 'jogando' && this.ar < AR_POUCO && !this.respirando) {
+      // O aviso tem texto e seta: não depende só da cor.
+      if (!this.movimentoReduzido) ctx.globalAlpha = 0.75 + Math.sin(this.passo * 0.15) * 0.25;
+      faixa('↑ Pouco ar! Suba para respirar', 'rgba(140, 20, 20, 0.88)', '#fff', topo);
+    } else if (this.respirando && this.ar < AR_MAX && this.estado === 'jogando') {
+      faixa('Respirando…', 'rgba(4, 40, 60, 0.75)', '#9be7ff', topo);
+    } else if (this.estado === 'pronto' || (this.estado === 'jogando' && this.passo < 300)) {
+      faixa('Fique perto do animal até a rede soltar', 'rgba(4, 40, 60, 0.75)', '#e8f6ff', topo);
+    }
+    ctx.restore();
+  }
+
+  /* ── Fim de partida ─────────────────────────────────────────────────── */
+
+  // A base pede um endGame(); aqui ele é o mesmo fechamento de sempre.
+  endGame() { this._encerrar(this.livres >= ANIMAIS.length ? 'vitoria' : 'tempo'); }
+
+  _encerrar(motivo) {
+    if (!this.gameActive) return;
+    this.gameActive = false;
+    this.stopLoop();
+    this._soltarTudo();
+    this.motivo = motivo;
+    this.raiz.dataset.fim = motivo;
+    this._mudarEstado('fim');
+    this._expor();
+
+    const venceu = motivo === 'vitoria';
+    const restante = Math.max(0, Math.ceil(TEMPO_TOTAL - (this.agora() - this.inicio) / 1000));
+    if (venceu) {
+      this.score.add(Math.round(this.ar * 2) + restante * 3);
+      if (this.recolhidos >= TOTAL_ITENS) this.score.add(300);
+    }
+    const pontos = this.score.score;
+    const recorde = this.score.saveRecord() && pontos > 0;
+    if (venceu) this._store.setBool('completed', true);
+    this.draw();
+
+    this.finishGame(venceu, pontos, {
+      titulo: this._titulo(motivo),
+      numeros: [
+        ['Pontos', pontos],
+        ['Animais livres', `${this.livres} de ${ANIMAIS.length}`],
+        ['Recolhidos do fundo', `${this.recolhidos} de ${TOTAL_ITENS}`],
+        ['Tempo restante', `${restante} s`],
       ],
-      badges: [
-        GameOverlay.recordBadge(isNewRecord),
-        GameOverlay.prevRecordBadge(this.score.bestScore, isNewRecord),
-      ],
-      buttons: [
-        GameOverlay.replayButton('m5-btn-replay', '🔄 Jogar Novamente',
-          () => { GameOverlay.dismiss(overlay); this._restart(); }),
-        GameOverlay.continueButton('m5-btn-continue', success,
-          () => { GameOverlay.dismiss(overlay); this.finishGame(success, this.score.score); }),
-      ],
-      footer: 'Equipamento de pesca perdido ou abandonado continua prendendo animais por meses e até anos (FAO e UNEP, 2009).',
+      consequencia: this._consequencia(),
+      recorde,
     });
   }
 
-  _restart() {
-    this.oxygen          = OXYGEN_MAX;
-    this._hitCooldown    = 0;
-    this._oxygenDepleted = false;
-    this.freedCount      = 0;
-    this.trashCollected  = 0;
-    this._gameOverShown  = false;
-    this._frame          = 0;
-    this._swimming       = false;
-    this._bubbles        = [];
-    this._enemies        = [];
-    this.isReplay        = true;
+  _titulo(motivo) {
+    if (motivo === 'vitoria') return 'Os 8 animais estão livres!';
+    if (motivo === 'ar') return 'O ar acabou.';
+    if (motivo === 'tempo') return 'O tempo acabou.';
+    return {
+      rede: 'Você ficou preso na rede à deriva.',
+      aguaViva: 'As águas-vivas venceram desta vez.',
+      ourico: 'Os ouriços venceram desta vez.',
+    }[this.ultimoDano] ?? 'As vidas acabaram.';
+  }
 
-    this.lives.reset();
-    this.score.reset();
-    this.particles.clear();
-    this._netCache  = null; // nets são recriados com novas posições
-    this._platCache = null;
-    this._bgGradH   = -1;
+  // O que esta partida significou, em uma ou duas frases.
+  _consequencia() {
+    const frases = [];
+    const presos = ANIMAIS.length - this.livres;
+    if (presos === 0) frases.push('Nenhum animal ficou preso nas redes.');
+    else if (this.livres === 0) frases.push('Os 8 animais continuam presos nas redes.');
+    else frases.push(`${this.livres} ${this.livres === 1 ? 'animal saiu' : 'animais saíram'} das redes, e ${presos} ${presos === 1 ? 'continua preso' : 'continuam presos'}.`);
 
-    this.hud.setText('score', 0);
-    this.hud.setText('freed',  0);
-    this.hud.setText('trash',  0);
-    this.hud.setVisible('bestWrap', this.score.bestScore > 0);
-    this.hud.setText('best', this.score.bestScore);
-
-    this.world.clearPlatforms();
-    this._genDecorations();
-    this.spawnPlatforms();
-    this._spawnInitialEnemies();
-
-    this.player.reset(45, 25);
-    this.world.cameraX = 0;
-
-    this.timer.reset(TIMER_SECS);
-    this.timer.start();
-
-    this.input = this._own(new InputController(this.canvas));
-
-    this.gameActive = true;
-    this.gameLoop();
+    if (this.redesRecolhidas > 0) {
+      frases.push(this.redesRecolhidas === 1
+        ? 'A rede que você tirou do fundo não prende mais nenhum animal.'
+        : `As ${this.redesRecolhidas} redes que você tirou do fundo não prendem mais nenhum animal.`);
+    } else if (this.recolhidos > 0) {
+      frases.push(`Você tirou ${this.recolhidos} ${this.recolhidos === 1 ? 'peça' : 'peças'} de plástico do fundo.`);
+    } else {
+      frases.push('O equipamento perdido no fundo continuou lá.');
+    }
+    return frases.join(' ');
   }
 }

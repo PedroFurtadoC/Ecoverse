@@ -101,9 +101,19 @@ export const JOGOS = Object.freeze({
     titulo: 'Madagascar',
     carregar: () => import('../pedro_borges/modulo5.js'),
     classe: 'Modulo5',
-    resultadoProprio: true,
-    objetivo: 'Solte os animais presos nas redes antes que o ar acabe.',
-    comoJogar: 'Nade até o animal e fique perto dele. Suba para respirar.',
+    palcoCheio: true,
+    orientacao: 'paisagem',
+    objetivo: 'Liberte os 8 animais presos nas redes antes que o ar e o tempo acabem.',
+    comoJogar: 'Fique perto do animal preso até a rede soltar e volte à superfície para respirar. Use os botões da tela, ou as setas (A e D) para os lados e Espaço, ↑ ou W para subir.',
+    demo: {
+      tipo: 'teclas',
+      comandos: [['← →', 'nadar para os lados'], ['↑ ou Espaço', 'subir; solte para afundar']]
+    },
+    aprendizado: {
+      problema: 'Equipamento de pesca perdido ou abandonado continua prendendo animais por meses e até anos (FAO e UNEP, 2009).',
+      saida: 'Rede velha volta para terra e tem descarte certo. Menos equipamento largado no mar é menos animal preso.',
+      ods: [14, 12]
+    },
     carregando: ['Vestindo o equipamento…', 'Descendo ao recife…', 'Quase lá…']
   },
   pedro_b_2: {
