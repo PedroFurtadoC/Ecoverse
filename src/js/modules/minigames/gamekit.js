@@ -700,7 +700,7 @@ export class ParticleSystem {
       for (const ft of this._floatingTexts) {
         ctx.globalAlpha = ft.alpha;
         ctx.fillStyle   = ft.color;
-        ctx.font        = `bold ${ft.size}px sans-serif`;
+        ctx.font        = `bold ${ft.size}px "Outfit", system-ui, sans-serif`;
         ctx.fillText(ft.text, ft.x, ft.y);
       }
       ctx.restore();
@@ -1834,7 +1834,7 @@ export class EcosystemMeter {
     // Texto
     ctx.globalAlpha  = 0.95;
     ctx.fillStyle    = '#fff';
-    ctx.font         = `bold ${Math.round(h * 0.75)}px sans-serif`;
+    ctx.font         = `bold ${Math.round(h * 0.75)}px "Outfit", system-ui, sans-serif`;
     ctx.textAlign    = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`${label} ${Math.round(this.health)}%`, x + w / 2, y + h / 2);

@@ -3,7 +3,8 @@
 // Resíduos e animais descem o rio. O jogador leva a rede até o resíduo e
 // lança; animal na rede tira pontos. Resíduo que passa desce a encosta e
 // custa uma vida. A chuva traz mais resíduo, as ondas apertam o ritmo e os
-// power-ups que boiam no rio ajudam por alguns segundos.
+// power-ups que boiam no rio ajudam por alguns segundos. Vence quem chega ao
+// fim do tempo com pelo menos uma vida.
 //
 // Contrato e exemplos: src/js/modules/minigames/README.md
 
@@ -27,7 +28,6 @@ import '../../../../css/components/minigame-felipe-3.css';
 
 /* ── Regras da partida ──────────────────────────────────────────────────── */
 const TOTAL_SECONDS  = 45;
-const WIN_SCORE      = 60;
 const VIDAS          = 5;
 const PONTOS_RESIDUO = 10;
 const PONTOS_OLEO    = 25;
@@ -108,6 +108,7 @@ export class Modulo3 extends CanvasMinigame {
     this.tempo        = 0;
     this.quadro       = 0;
 
+    this.duracao      = TOTAL_SECONDS;
     this.capturados   = 0;
     this.escapes      = 0;
     this.animaisPegos = 0;
@@ -190,7 +191,7 @@ export class Modulo3 extends CanvasMinigame {
 
     const area = this.container.querySelector('.m3-area');
     this.hud = criarHud(this.raiz, {
-      objetivo: `Faça ${WIN_SCORE} pontos antes de o tempo acabar`,
+      objetivo: `Segure o rio: só ${VIDAS - 1} resíduos podem descer`,
       itens: [
         { id: 'tempo', rotulo: 'Tempo', valor: `${TOTAL_SECONDS} s` },
         { id: 'pontos', rotulo: 'Pontos', valor: '0' },
@@ -249,10 +250,7 @@ export class Modulo3 extends CanvasMinigame {
   }
 
   _ligarEventos() {
-    this.score.on('changed', (pontos) => {
-      this.hud.definir('pontos', pontos);
-      this.hud.progresso(pontos / WIN_SCORE);
-    });
+    this.score.on('changed', (pontos) => this.hud.definir('pontos', pontos));
     this.lives.on('changed', (vidas) => this.hud.vidas(vidas));
     this.combo.on('increment', () => this.hud.definir('combo', `×${this.combo.getMultiplier()}`));
     this.combo.on('broken', () => this.hud.definir('combo', '×1'));
@@ -261,6 +259,7 @@ export class Modulo3 extends CanvasMinigame {
     this.timer.on('tick', (resto) => {
       this.hud.definir('tempo', `${resto} s`);
       this.hud.alerta('tempo', resto <= 10);
+      this.hud.progresso(1 - resto / this.duracao);
     });
     this.timer.on('expired', () => this._encerrar());
 
@@ -446,6 +445,7 @@ export class Modulo3 extends CanvasMinigame {
       this.hud.anunciar(`O ímã ${frase}.`);
     } else if (id === 'tempo_extra') {
       this.timer.timeLeft += TEMPO_EXTRA_S;
+      this.duracao += TEMPO_EXTRA_S;
       this.hud.definir('tempo', `${this.timer.timeLeft} s`);
       this.hud.alerta('tempo', this.timer.timeLeft <= 10);
       this._aviso(`⏰ Mais ${TEMPO_EXTRA_S} segundos no relógio!`, '#7df0c8', alto);
@@ -582,19 +582,29 @@ export class Modulo3 extends CanvasMinigame {
         c.fillRect(0, 0, margem, H);
         c.fillRect(W - margem, 0, margem, H);
       }
-      c.fillStyle = '#0f4023';
-      const copa = Math.max(10, margem * 0.45);
+      // Copas vistas de cima, em três tons. As posições saem de uma conta
+      // fixa, para a mata não mudar a cada redesenho.
+      const copa = Math.max(9, margem * 0.42);
       const comprimento = deitado ? W : H;
-      for (let s = copa * 0.6; s < comprimento + copa; s += copa * 2.2) {
-        c.beginPath();
-        if (deitado) {
-          c.moveTo(s, margem); c.lineTo(s - copa, 0); c.lineTo(s + copa, 0); c.closePath();
-          c.moveTo(s, H - margem); c.lineTo(s - copa, H); c.lineTo(s + copa, H); c.closePath();
-        } else {
-          c.moveTo(margem, s); c.lineTo(0, s - copa); c.lineTo(0, s + copa); c.closePath();
-          c.moveTo(W - margem, s); c.lineTo(W, s - copa); c.lineTo(W, s + copa); c.closePath();
+      const largura = deitado ? H : W;
+      const tons = ['#0f4a27', '#1c6a38', '#2b8a4a'];
+      for (let i = 0, ao = 0; ao < comprimento + copa; i++, ao += copa * 1.15) {
+        for (const lado of [0, 1]) {
+          const n = i * 2 + lado;
+          const fora = margem * (0.18 + ((n * 37) % 10) / 16);
+          const raio = copa * (0.75 + ((n * 53) % 10) / 28);
+          const atraves = lado === 0 ? fora : largura - fora;
+          const x = deitado ? ao : atraves;
+          const y = deitado ? atraves : ao;
+          c.fillStyle = tons[n % 3];
+          c.beginPath();
+          c.arc(x, y, raio, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = 'rgba(255, 255, 255, 0.07)';
+          c.beginPath();
+          c.arc(x - raio * 0.25, y - raio * 0.25, raio * 0.5, 0, Math.PI * 2);
+          c.fill();
         }
-        c.fill();
       }
 
       // Saída do rio: é por ali que o resíduo desce a encosta.
@@ -860,12 +870,12 @@ export class Modulo3 extends CanvasMinigame {
 
     const pontos   = this.score.score;
     const semVidas = this.lives.isDepleted();
-    const venceu   = !semVidas && pontos >= WIN_SCORE;
+    const venceu   = !semVidas;
     const recorde  = this.score.saveRecord() && pontos > 0;
     if (venceu) this._store.setBool('completed', true);
 
     this.finishGame(venceu, pontos, {
-      titulo: venceu ? 'Rio limpo!' : semVidas ? 'As vidas acabaram.' : `Faltaram ${WIN_SCORE - pontos} pontos.`,
+      titulo: venceu ? 'Rio limpo!' : 'As vidas acabaram.',
       numeros: [
         ['Pontos', pontos],
         ['Resíduos tirados', this.capturados],

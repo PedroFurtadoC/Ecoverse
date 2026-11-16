@@ -6,7 +6,7 @@
 
 **Contexto:** a Mata Atlântica perdeu cerca de 88% da cobertura original (SOS Mata Atlântica). O que é descartado na encosta desce com a chuva até a nascente e o rio.
 
-**O jogo:** resíduos e animais descem o rio. O jogador leva a rede até o resíduo e lança; animal na rede tira 5 pontos e quebra o combo. Resíduo que passa desce a encosta e custa uma vida (são 5). A meta é fazer 60 pontos em 45 segundos. Sem vidas, a partida acaba na hora.
+**O jogo:** resíduos e animais descem o rio. O jogador leva a rede até o resíduo e lança; animal na rede tira 5 pontos e quebra o combo. Resíduo que passa desce a encosta e custa uma vida (são 5). Vence quem chega ao fim dos 45 segundos com pelo menos uma vida; os pontos servem para o recorde. Sem vidas, a partida acaba na hora.
 
 - **Ondas:** 10 s cada, com 3 s de respiro. O rio acelera e traz mais itens a cada onda.
 - **Chuva:** de vez em quando, por 9 s, desce um item a mais por segundo.

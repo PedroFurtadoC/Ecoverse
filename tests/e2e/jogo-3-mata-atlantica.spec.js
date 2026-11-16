@@ -169,9 +169,9 @@ test.describe('missão 3, Mata Atlântica', () => {
       await expect(page.locator('#mg-grid canvas')).toHaveCount(1);
     });
 
-    test('a meta fica na tela e o progresso acompanha os pontos', async ({ page }) => {
+    test('a meta fica na tela e o progresso acompanha o tempo', async ({ page }) => {
       await abrirPartida(page, { dev: true });
-      await expect(page.locator('.mg-hud__objetivo-texto')).toHaveText('Faça 60 pontos antes de o tempo acabar');
+      await expect(page.locator('.mg-hud__objetivo-texto')).toHaveText('Segure o rio: só 4 resíduos podem descer');
       const barra = page.locator('.mg-hud [role="progressbar"]');
       await expect(barra).toHaveAttribute('aria-valuenow', '0');
 
@@ -180,8 +180,8 @@ test.describe('missão 3, Mata Atlântica', () => {
       await page.mouse.click(ponto.x, ponto.y);
       await page.clock.runFor(300);
       await expect(pontosNoHud(page)).toHaveText(/^[1-9][0-9]*$/);
-      const pontos = Number(await pontosNoHud(page).textContent());
-      await expect(barra).toHaveAttribute('aria-valuenow', String(Math.round((pontos / 60) * 100)));
+      await page.clock.runFor(9000);
+      expect(Number(await barra.getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(15);
       await expect(page.locator('.mg-hud__aviso')).toContainText('Pegou:');
     });
   });
