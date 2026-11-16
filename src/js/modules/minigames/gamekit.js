@@ -1124,23 +1124,6 @@ export class CanvasMinigame extends MinigameBase {
     this._observadorDeTamanho = null;
   }
 
-  /* ── Utilitários visuais ──────────────────── */
-
-  /**
-   * Sobrepõe um retângulo semitransparente sobre o canvas inteiro.
-   * Útil para escurecer a tela antes de exibir o overlay de fim de jogo.
-   * @param {number} [alpha=0.72]
-   * @param {string} [color='#000000']
-   */
-  _dimCanvas(alpha = 0.72, color = '#000000') {
-    if (!this.ctx || !this.canvas) return;
-    this.ctx.save();
-    this.ctx.globalAlpha = alpha;
-    this.ctx.fillStyle   = color;
-    this.ctx.fillRect(0, 0, this.W ?? this.canvas.width, this.H ?? this.canvas.height);
-    this.ctx.restore();
-  }
-
   /* ── Utilitários de input ─────────────────── */
 
   /**
