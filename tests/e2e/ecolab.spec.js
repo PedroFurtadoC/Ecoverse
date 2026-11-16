@@ -230,8 +230,13 @@ test.describe('EcoLab', () => {
   test('experimento bloqueado não abre e diz qual falta', async ({ page }) => {
     await abrirSite(page, { save: SAVE_NOVO });
     await abrirEcoLab(page);
-    await cartaoDoPainel(page, 'reciclagem').click();
+    // O cartão fechado leva aria-disabled, e o Playwright não clica nisso sem
+    // force. Pelo teclado e pelo mouse a resposta tem de ser a mesma.
+    await cartaoDoPainel(page, 'reciclagem').focus();
+    await page.keyboard.press('Enter');
     await expect(page.locator('.ecolab-aviso')).toContainText('Faça antes o experimento 1, “Cada um no seu coletor”');
+    await cartaoDoPainel(page, 'reutilizacao').click({ force: true });
+    await expect(page.locator('.ecolab-aviso')).toContainText('Faça antes o experimento 2, “O caminho da garrafa”');
     await expect(page.locator('#minigame-container')).not.toHaveClass(/active/);
     await expect(page.locator('#modal-ecolab')).toHaveClass(/active/);
   });
@@ -289,7 +294,8 @@ test.describe('EcoLab', () => {
         els.filter((el) => el.offsetParent !== null).map((el) => el.getBoundingClientRect().toJSON()));
       expect(caixas.length).toBeGreaterThan(1);
       for (const c of caixas) {
-        expect(Math.min(c.width, c.height), JSON.stringify(c)).toBeGreaterThanOrEqual(44);
+        // A medida vem em ponto flutuante: 44 px pode chegar como 43,99997.
+        expect(Math.min(c.width, c.height), JSON.stringify(c)).toBeGreaterThanOrEqual(43.99);
         expect(c.left).toBeGreaterThanOrEqual(-0.5);
         expect(c.top).toBeGreaterThanOrEqual(-0.5);
         expect(c.right).toBeLessThanOrEqual(largura + 0.5);
