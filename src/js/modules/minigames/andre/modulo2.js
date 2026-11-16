@@ -3,7 +3,8 @@
 // Um resíduo cai do alto e o jogador escolhe, antes de ele tocar o solo, um
 // dos três coletores do rodapé. São cinco ondas, cada uma mais rápida, com uma
 // pausa entre elas para um fato sobre resíduo eletrônico. Acerto vale pontos
-// (mais com combo); erro e resíduo que toca o solo custam uma vida.
+// (mais com combo); erro e resíduo que toca o solo custam uma vida. Vence quem
+// chega ao fim da onda 5 com pelo menos uma vida.
 //
 // Contrato e exemplos: src/js/modules/minigames/README.md
 
@@ -22,7 +23,6 @@ import '../../../../css/components/minigame-andre-2.css';
 /* ═══════════════════════════════════════════════════════════════════════
    Regras da partida
    ═══════════════════════════════════════════════════════════════════════ */
-const WIN_SCORE       = 60;
 const VIDAS           = 5;
 const PONTOS_ACERTO   = 10;
 const ITENS_POR_ONDA  = 4;
@@ -40,6 +40,7 @@ const ONDAS = [
   { queda: 195, nome: 'Urgente' },
   { queda: 150, nome: 'Crítico' },
 ];
+const TOTAL = ONDAS.length * ITENS_POR_ONDA;
 
 /* ── Resíduos ───────────────────────────────────────────────────────────
    coletor aponta para um id de COLETORES. O aviso aparece depois do acerto.
@@ -52,9 +53,9 @@ const RESIDUOS = [
   { id: 'headphones', src: 'waste-headphones',       label: 'Fone de Ouvido',  coletor: 'eletronico',
     aviso: 'Metais raros nos ímãs: a reciclagem recupera neodímio.' },
   { id: 'charger',    src: 'waste-charger',          label: 'Carregador/Cabo', coletor: 'eletronico',
-    aviso: 'Carcaça plástica → separar do fio metálico antes de reciclar.' },
+    aviso: 'A carcaça de plástico é separada do fio de metal antes da reciclagem.' },
   { id: 'keyboard',   src: 'waste-keyboard',         label: 'Teclado',         coletor: 'eletronico',
-    aviso: 'Plástico ABS do teclado é reciclável: não jogue no lixo!' },
+    aviso: 'O plástico ABS do teclado é reciclável: não vai no coletor comum!' },
   { id: 'battery',    src: 'waste-battery',          label: 'Bateria',         coletor: 'perigoso',
     aviso: 'Pilhas e baterias têm metais que contaminam o solo e a água: descarte especial!' },
   { id: 'pesticide',  src: 'waste-pesticide-bottle', label: 'Pesticida',       coletor: 'perigoso',
@@ -235,7 +236,7 @@ export class Modulo2 extends CanvasMinigame {
 
     const area = this.container.querySelector('.m2-area');
     this.hud = criarHud(this.raiz, {
-      objetivo: `Faça ${WIN_SCORE} pontos até o fim da onda ${ONDAS.length}`,
+      objetivo: `Separe os ${TOTAL} resíduos sem perder as ${VIDAS} vidas`,
       itens: [
         { id: 'onda', rotulo: 'Onda', valor: `1 de ${ONDAS.length}` },
         { id: 'pontos', rotulo: 'Pontos', valor: '0' },
@@ -279,10 +280,7 @@ export class Modulo2 extends CanvasMinigame {
     );
     this.score = new ScoreSystem(this._store, 'best_score', this.combo);
     this.parts = new ParticleSystem();
-    this.score.on('changed', (pontos) => {
-      this.hud.definir('pontos', pontos);
-      this.hud.progresso(pontos / WIN_SCORE);
-    });
+    this.score.on('changed', (pontos) => this.hud.definir('pontos', pontos));
     this.lives.on('changed', (vidas) => this.hud.vidas(vidas));
 
     this._encaixarCanvas(this.container.querySelector('.m2-canvas'));
@@ -475,6 +473,7 @@ export class Modulo2 extends CanvasMinigame {
   _entrarEmResultado(quadros) {
     this.pausa   = quadros;
     this.residuo = null;
+    this.hud.progresso(this.vez / TOTAL);
     this._mudarEstado('resultado');
   }
 
@@ -546,48 +545,67 @@ export class Modulo2 extends CanvasMinigame {
       const c = tela.getContext('2d');
       c.scale(this._dpr, this._dpr);
 
+      // Fim de tarde com fumaça: o céu esquenta perto do horizonte.
       const ceu = c.createLinearGradient(0, 0, 0, horizonte);
-      ceu.addColorStop(0, '#060e06');
-      ceu.addColorStop(0.6, '#0a1a0a');
-      ceu.addColorStop(1, '#122212');
+      ceu.addColorStop(0, '#0b2230');
+      ceu.addColorStop(0.5, '#1c4a45');
+      ceu.addColorStop(0.82, '#7a5a2a');
+      ceu.addColorStop(1, '#c9772a');
       c.fillStyle = ceu;
       c.fillRect(0, 0, W, H);
 
-      // Chaminés industriais
       const alturaCeu = horizonte - faixa;
-      c.fillStyle = '#1a1a1a';
+
+      // Sol baixo, atrás da fumaça
+      const sol = c.createRadialGradient(W * 0.72, horizonte, 0, W * 0.72, horizonte, alturaCeu * 0.9);
+      sol.addColorStop(0, 'rgba(255, 196, 110, 0.75)');
+      sol.addColorStop(0.35, 'rgba(255, 150, 70, 0.28)');
+      sol.addColorStop(1, 'rgba(255, 150, 70, 0)');
+      c.fillStyle = sol;
+      c.fillRect(0, 0, W, horizonte);
+
+      // Chaminés industriais, com a boca acesa
       for (const [px, pw, ph] of [[0.2, 0.04, 0.5], [0.35, 0.03, 0.4], [0.6, 0.04, 0.45], [0.76, 0.032, 0.56]]) {
         const largura = Math.max(10, W * pw);
-        c.fillRect(W * px - largura / 2, horizonte - alturaCeu * ph, largura, alturaCeu * ph);
+        const topo = horizonte - alturaCeu * ph;
+        c.fillStyle = '#16211f';
+        c.fillRect(W * px - largura / 2, topo, largura, alturaCeu * ph);
+        c.fillStyle = '#e0752a';
+        c.fillRect(W * px - largura / 2, topo, largura, Math.max(3, alturaCeu * 0.02));
       }
 
-      // Silhueta da mata da Bacia do Congo. Sequência fixa, para a mata não
+      // Mata da Bacia do Congo em duas camadas. Sequência fixa, para ela não
       // mudar de forma quando a tela muda de tamanho.
-      c.fillStyle = '#0d1f0d';
       const passo = Math.max(14, W * 0.042);
-      for (let i = 0, tx = 0; tx < W; i++, tx += passo) {
-        const th = alturaCeu * (0.16 + ((i * 37) % 10) / 50);
-        const tw = passo * (0.62 + ((i * 53) % 10) / 22);
-        c.beginPath();
-        c.moveTo(tx + tw / 2, horizonte - th);
-        c.lineTo(tx, horizonte);
-        c.lineTo(tx + tw, horizonte);
-        c.closePath();
-        c.fill();
+      for (const [cor, deslocamento, escala] of [['#1d5140', passo / 2, 1.25], ['#0f2f24', 0, 1]]) {
+        c.fillStyle = cor;
+        for (let i = 0, tx = -deslocamento; tx < W; i++, tx += passo) {
+          const th = alturaCeu * escala * (0.16 + ((i * 37) % 10) / 50);
+          const tw = passo * (0.9 + ((i * 53) % 10) / 22);
+          c.beginPath();
+          c.moveTo(tx + tw / 2, horizonte - th);
+          c.quadraticCurveTo(tx + tw * 1.02, horizonte - th * 0.35, tx + tw, horizonte);
+          c.lineTo(tx, horizonte);
+          c.quadraticCurveTo(tx - tw * 0.02, horizonte - th * 0.35, tx + tw / 2, horizonte - th);
+          c.closePath();
+          c.fill();
+        }
       }
 
-      // Solo de lama
+      // Solo de terra batida
       const chao = c.createLinearGradient(0, horizonte, 0, H);
-      chao.addColorStop(0, '#1a2f1a');
-      chao.addColorStop(1, '#0d1a0d');
+      chao.addColorStop(0, '#3a3a22');
+      chao.addColorStop(0.5, '#2a2616');
+      chao.addColorStop(1, '#16130b');
       c.fillStyle = chao;
       c.fillRect(0, horizonte, W, H - horizonte);
 
-      // Reflexo alaranjado do resíduo eletrônico
-      c.globalAlpha = 0.07;
-      c.fillStyle = '#ff6600';
-      c.fillRect(0, horizonte + (solo - horizonte) * 0.4, W, H);
-      c.globalAlpha = 1;
+      // Reflexo do fim de tarde no chão
+      const reflexo = c.createLinearGradient(0, horizonte, 0, solo);
+      reflexo.addColorStop(0, 'rgba(255, 150, 70, 0.22)');
+      reflexo.addColorStop(1, 'rgba(255, 150, 70, 0)');
+      c.fillStyle = reflexo;
+      c.fillRect(0, horizonte, W, solo - horizonte);
 
       // A linha do solo: onde o resíduo que ninguém separa vai parar.
       c.strokeStyle = 'rgba(255, 183, 77, 0.45)';
@@ -609,7 +627,7 @@ export class Modulo2 extends CanvasMinigame {
 
     if (this.fumaca.length) {
       ctx.save();
-      ctx.fillStyle = '#3d4a3d';
+      ctx.fillStyle = '#5f6b63';
       for (const p of this.fumaca) {
         ctx.globalAlpha = p.alpha;
         ctx.beginPath();
@@ -784,14 +802,14 @@ export class Modulo2 extends CanvasMinigame {
 
     const pontos   = this.score.score;
     const semVidas = this.lives.isDepleted();
-    const venceu   = !semVidas && pontos >= WIN_SCORE;
+    const venceu   = !semVidas;
     const recorde  = this.score.saveRecord() && pontos > 0;
     if (venceu) this._store.setBool('completed', true);
 
     const separados = this.acertos + this.erros.length;
     const maiorMultiplicador = this.combo.maxCombo >= 6 ? 3 : this.combo.maxCombo >= 3 ? 2 : 1;
     this.finishGame(venceu, pontos, {
-      titulo: venceu ? 'Congo mais seguro!' : semVidas ? 'As vidas acabaram.' : `Faltaram ${WIN_SCORE - pontos} pontos.`,
+      titulo: venceu ? 'Congo mais seguro!' : 'As vidas acabaram.',
       numeros: [
         ['Pontos', pontos],
         ['Acertos', `${this.acertos} de ${separados}`],

@@ -12,9 +12,17 @@ export const cenaDoResultado = (page) => page.locator('#mg-cena[data-cena="resul
 // Para o relógio da página no instante atual. Dali em diante o tempo só anda
 // com page.clock.runFor(). Precisa de page.clock.install() antes de abrir o site.
 export async function congelarRelogio(page) {
-  const agora = await page.evaluate(() => Date.now());
-  // Uma folga pequena: entre ler a hora e parar o relógio, o tempo anda.
-  await page.clock.pauseAt(new Date(agora + 200));
+  // Entre ler a hora e parar o relógio, o tempo anda. Com a máquina ocupada
+  // anda mais, então a folga cresce a cada tentativa.
+  for (const folga of [200, 1000, 4000]) {
+    const agora = await page.evaluate(() => Date.now());
+    try {
+      await page.clock.pauseAt(new Date(agora + folga));
+      return;
+    } catch (erro) {
+      if (folga === 4000 || !/to the past/.test(String(erro))) throw erro;
+    }
+  }
 }
 
 // Com o relógio parado o Playwright não consegue esperar o botão "ficar

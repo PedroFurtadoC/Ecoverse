@@ -42,7 +42,7 @@ test.describe('missão 2, Bacia do Congo', () => {
       await expect(cena.locator('.mg-resultado__ods-item')).toHaveText(['ODS 12 · Consumo Responsável']);
 
       const total = Number(await cena.locator('.mg-resultado__numero dd').first().textContent());
-      expect(total).toBeGreaterThanOrEqual(60);
+      expect(total).toBeGreaterThanOrEqual(200);
 
       await clicar(page, '#mg-resultado-continuar');
       await page.clock.resume();
@@ -103,7 +103,7 @@ test.describe('missão 2, Bacia do Congo', () => {
 
     test('a pausa entre ondas é pausa de verdade, e o "Continuar" segue para a onda 2', async ({ page }) => {
       await abrirPartida(page, { dev: true });
-      await expect(page.locator('.mg-hud__objetivo-texto')).toHaveText('Faça 60 pontos até o fim da onda 5');
+      await expect(page.locator('.mg-hud__objetivo-texto')).toHaveText('Separe os 20 resíduos sem perder as 5 vidas');
       await chegarAoIntervalo(page);
 
       const painel = page.locator('.m2-intervalo');
@@ -174,14 +174,14 @@ test.describe('missão 2, Bacia do Congo', () => {
       await expect(page.locator('#mg-grid canvas')).toHaveCount(1);
     });
 
-    test('o objetivo fica na tela, e o progresso acompanha os pontos', async ({ page }) => {
+    test('o objetivo fica na tela, e o progresso acompanha os resíduos já separados', async ({ page }) => {
       await abrirPartida(page, { dev: true });
       const barra = page.locator('.mg-hud [role="progressbar"]');
       await expect(barra).toHaveAttribute('aria-valuenow', '0');
       await acertarDaVez(page);
       await page.clock.runFor(900);
       await expect(pontos(page)).toHaveText('10');
-      await expect(barra).toHaveAttribute('aria-valuenow', '17');
+      await expect(barra).toHaveAttribute('aria-valuenow', '5');
       await expect(page.locator('.mg-hud__aviso')).toContainText('Certo:');
     });
   });

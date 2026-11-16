@@ -21,7 +21,7 @@ Se precisar de algo que não existe (canoa, peixes, fundo do rio etc.), me avisa
 - A partida tem 5 ondas de 4 resíduos. A queda leva de 400 quadros (onda 1) a 150 (onda 5), medida em fração da tela, então a pressa é a mesma em qualquer aparelho.
 - Entre as ondas há uma pausa de verdade com um fato do GEM 2024: nada cai, os coletores não respondem. Ela acaba sozinha em 9 s, ou no "Continuar" (ou Enter).
 - Acerto vale 10 pontos, com combo ×2 a partir de 3 seguidos e ×3 a partir de 6. Erro de coletor e resíduo que toca o solo custam uma vida e contam como erro.
-- Vitória: 60 pontos ao fim da onda 5, com pelo menos uma vida. Sem vidas, a derrota é na hora.
+- Vitória: chegar ao fim da onda 5 com pelo menos uma das 5 vidas. Sem vidas, a derrota é na hora. Os pontos servem para o recorde.
 - Depois de cada acerto, a faixa do alto mostra o aviso daquele resíduo; depois de um erro, diz onde ele vai e contorna o coletor certo.
 - A raiz expõe `data-estado` (`caindo`, `voando`, `resultado`, `intervalo`, `fim`), `data-item`, `data-vez` e `data-onda`. O jogador automático dos testes fica em `tests/e2e/apoio/partida-2.js`.
 - Save: `m2_best_score` e `m2_completed`.
