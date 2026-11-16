@@ -319,7 +319,7 @@ export class ComboSystem extends EventEmitter {
   isActive() { return this.combo >= 2; }
 
   /**
-   * Progresso do timer de decaimento normalizado (0–1).
+   * Progresso do timer de decaimento normalizado (0 a 1).
    * 1 = timer cheio, 0 = prestes a expirar.
    */
   getTimerProgress() {
@@ -1310,7 +1310,7 @@ export class GridCanvasGame extends CanvasMinigame {
   }
 
   /**
-   * Retorna fração de células em determinado estado (0–1).
+   * Retorna fração de células em determinado estado (0 a 1).
    * @param {string|((cell: any) => boolean)} stateOrFn
    * @returns {number}
    */
@@ -1395,7 +1395,7 @@ export class EcosystemMeter {
   /** Reinicia para o valor inicial ou para `val`. */
   reset(val = 60) { this.health = Math.min(this._max, Math.max(this._min, val)); }
 
-  /** Fração normalizada 0–1. */
+  /** Fração normalizada, de 0 a 1. */
   get fraction() { return (this.health - this._min) / (this._max - this._min); }
 
   /** Cor CSS baseada na saúde atual. */
@@ -1584,7 +1584,7 @@ export class WaveSystem extends EventEmitter {
   /** true durante a pausa entre ondas. */
   get isInBreak() { return this._inBreak; }
 
-  /** Fração da pausa decorrida (0–1). */
+  /** Fração da pausa decorrida (0 a 1). */
   get breakProgress() {
     if (!this._inBreak) return 0;
     return Math.min(1, (this._relogio.agora() - this._breakStart) / this._breakDuration);
