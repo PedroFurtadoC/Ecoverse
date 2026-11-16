@@ -47,17 +47,21 @@
          deixa o ícone com a borda cortada. -->
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap"
-      rel="stylesheet"
-    />
+    <!-- A fonte fica no próprio site: abre sem internet e nenhum pedido sai
+         para terceiros. É um arquivo só, com todos os pesos de 400 a 900. -->
+    <link rel="preload" href="/fonts/outfit-latin-v15.woff2" as="font" type="font/woff2" crossorigin />
 
     <!-- CSS crítico inline: posiciona splash e game-container ANTES do CSS principal
          carregar. visibility:hidden no #game-container exclui ele do layout calc enquanto
          o splash carrega, evitando shifts internos serem contabilizados no CLS. -->
     <style>
+      @font-face {
+        font-family: "Outfit";
+        font-style: normal;
+        font-weight: 400 900;
+        font-display: swap;
+        src: url("/fonts/outfit-latin-v15.woff2") format("woff2");
+      }
       html,
       body {
         background: #0b2e1a;
@@ -178,8 +182,8 @@
           </div>
           <div
             class="hud-stat impact"
-            aria-label="Impacto: quilos de CO2 evitados pelas missões concluídas"
-            title="Impacto: quilos de CO₂ evitados pelas missões que você já concluiu"
+            aria-label="Impacto: pontos somados pelas missões concluídas"
+            title="Impacto: cada missão concluída soma pontos. É um indicador do jogo, não uma medição"
           >
             <img src="assets/icon-impact.svg" alt="" aria-hidden="true" /><span
               id="hud-impact"
@@ -201,17 +205,17 @@
           <button
             class="hud-btn hud-btn--pomo"
             id="btn-pomodoro"
-            aria-label="Estudar: Pomodoro pra ganhar energia"
+            title="Pomodoro: cada sessão de foco rende energia para as missões"
           >
             <img src="assets/icon-timer.svg" alt="" aria-hidden="true" />
             <span class="hud-btn-emoji" aria-hidden="true">🍅</span>
             <span class="hud-btn-label">Estudar</span>
-            <span class="hud-btn-sub" aria-hidden="true">+Energia</span>
+            <span class="hud-btn-sub">+Energia</span>
           </button>
           <button
             class="hud-btn hud-btn--quiz"
             id="btn-quiz-ods"
-            aria-label="Quizzes ODS"
+            title="Quizzes dos Objetivos de Desenvolvimento Sustentável"
           >
             <span class="hud-btn-emoji" aria-hidden="true">📚</span>
             <span class="hud-btn-label">Quizzes</span>
@@ -397,6 +401,30 @@
 
     <div
       class="modal-overlay"
+      id="modal-missions"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="missions-modal-title"
+    >
+      <div class="modal">
+        <div class="modal-header">
+          <h2 class="modal-title" id="missions-modal-title">🗺️ Missões</h2>
+          <button
+            class="modal-close"
+            data-close="modal-missions"
+            aria-label="Fechar"
+          >
+            ✕
+          </button>
+        </div>
+        <div class="modal-body">
+          <ol class="missions-list" id="missions-list"></ol>
+        </div>
+      </div>
+    </div>
+
+    <div
+      class="modal-overlay"
       id="modal-achievements"
       role="dialog"
       aria-modal="true"
@@ -552,6 +580,11 @@
           </div>
 
           <div class="menu-list">
+            <button class="menu-item" data-menu-action="missions">
+              🗺️ Missões
+              <span class="menu-badge">Lista</span>
+            </button>
+
             <button class="menu-item" data-menu-action="auth" data-auth-state="signed-out" hidden>
               🌱 Entrar ou criar conta
               <span class="menu-badge">Salva online</span>
@@ -764,7 +797,7 @@
           <p>Não pedimos CPF, telefone, endereço, dados financeiros ou qualquer informação sensível.</p>
 
           <h3>Por que coletamos</h3>
-          <p>Pra autenticar você, salvar seu progresso e mostrar o ranking de turma. Não vendemos nem usamos seus dados pra publicidade. Eles passam só pelos serviços que fazem a plataforma funcionar: Supabase (banco e login), Resend (entrega do email com o link) e Vercel (hospedagem do site). A fonte do texto vem do Google Fonts, então o seu navegador também faz um pedido aos servidores do Google.</p>
+          <p>Pra autenticar você, salvar seu progresso e mostrar o ranking de turma. Não vendemos nem usamos seus dados pra publicidade. Eles passam só pelos serviços que fazem a plataforma funcionar: Supabase (banco e login), Resend (entrega do email com o link) e Vercel (hospedagem do site).</p>
 
           <h3>Onde os dados ficam</h3>
           <p>Em servidores Supabase, hospedados pela AWS em us-east-1 (EUA). Essa transferência internacional é autorizada por consentimento explícito no cadastro e por cláusulas contratuais padrão. O email com o link sai pelo Resend, a partir de São Paulo.</p>

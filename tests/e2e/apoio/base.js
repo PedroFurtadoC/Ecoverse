@@ -86,10 +86,17 @@ export async function trazerMarcador(page, missao) {
   return alvo;
 }
 
-// Aciona o marcador pelo mesmo caminho do teclado, que não depende de o
-// ponto estar livre de outro marcador por cima.
-export async function abrirCardDaMissao(page, missao) {
-  await (await trazerMarcador(page, missao)).dispatchEvent('click');
+// Abre o card de uma missão pela lista de missões do menu, que alcança as
+// oito sem depender de para onde o globo está virado. Com peloGlobo, usa o
+// marcador no globo, girando até ele aparecer.
+export async function abrirCardDaMissao(page, missao, { peloGlobo = false } = {}) {
+  if (peloGlobo) {
+    await (await trazerMarcador(page, missao)).dispatchEvent('click');
+  } else {
+    await page.locator('#btn-menu').click();
+    await page.locator('[data-menu-action="missions"]').click();
+    await page.locator(`.missions-list__item[data-mission="${missao}"]`).click();
+  }
   await expect(page.locator('#modal-mission')).toHaveClass(/active/);
   await expect(page.locator('#mission-title')).not.toHaveText('Missão');
 }

@@ -175,7 +175,6 @@ function createOdsCard(ods, cardState) {
     // Também abre pelo teclado: o Tab chega no cartão e Enter ou espaço inicia.
     card.tabIndex = 0;
     card.setAttribute('role', 'button');
-    card.setAttribute('aria-label', `ODS ${ods.id}, ${ods.title}: ${cardState === 'completed' ? 'jogar novamente' : 'jogar'}`);
     card.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       e.preventDefault();

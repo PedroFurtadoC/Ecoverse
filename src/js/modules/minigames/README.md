@@ -66,7 +66,7 @@ Regras que valem para todo jogo:
 
 O resultado que o jogo entrega em `onGameEnd`:
 
-- `success: true` → missão completa, jogador ganha as moedas/CO₂.
+- `success: true` → missão completa, jogador ganha as moedas e os pontos de impacto.
 - `success: false` → missão falhou, energia gasta é devolvida.
 - `perfect: true` → partida impecável, conta para as conquistas de triagem.
 

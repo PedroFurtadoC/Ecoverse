@@ -8,9 +8,11 @@
 
 const CACHE_VERSION = 'ecoverse-v3';
 const PAGE_KEY = '/';
+const FONTE = '/fonts/outfit-latin-v15.woff2';
 const BUILD_PATTERN = /^\/assets\/[^/]+\.(js|css)$/;
 const STATIC_PATTERNS = [
   /^\/assets\/.*\.(svg|png|jpg|jpeg|webp)$/,
+  /^\/fonts\/[^/]+\.woff2$/,
   /^\/(favicon|apple-touch-icon|icon-maskable)\.(png|svg)$/,
   /^\/manifest\.webmanifest$/
 ];
@@ -34,7 +36,7 @@ async function savePageAndBuild() {
   const lista = await fetch('/offline.json', { cache: 'no-store' });
   if (!lista.ok) return;
   const { arquivos } = await lista.json();
-  await Promise.all(arquivos.map((arquivo) => cache.add(arquivo).catch(() => {})));
+  await Promise.all([...arquivos, FONTE].map((arquivo) => cache.add(arquivo).catch(() => {})));
 }
 
 self.addEventListener('activate', (event) => {
@@ -51,7 +53,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Sem cache pra origens externas (Supabase, fontes do Google), deixa o browser cuidar.
+  // Sem cache pra origens externas (Supabase), deixa o browser cuidar.
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === 'navigate') {

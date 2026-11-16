@@ -78,21 +78,36 @@ function animateHUD() {
   const diff = state.impact - displayImpact;
   if (Math.abs(diff) > 0.02) { displayImpact += diff * 0.12; done = false; }
   else displayImpact = state.impact;
-  hudImpact.textContent = displayImpact.toFixed(1);
+  hudImpact.textContent = pontosDeImpacto(displayImpact);
   const prog = state.completed.length;
   hudProgress.style.width = ((prog / MISSIONS.length) * 100) + '%';
   hudProgressText.textContent = `${prog}/${MISSIONS.length}`;
+  atualizarChamadaDoPomodoro();
   hudAnimFrame = done ? null : requestAnimationFrame(animateHUD);
 }
 
 function updateHUD() { if (!hudAnimFrame) hudAnimFrame = requestAnimationFrame(animateHUD); }
 
+// O impacto é um indicador do jogo, proporcional à dificuldade da missão.
+// Não é medição de emissões, então não leva unidade.
+function pontosDeImpacto(valor) {
+  return Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
+// O botão do Pomodoro só chama atenção quando falta energia para a próxima
+// missão. Pulsando o tempo todo, ele vira ruído.
+function atualizarChamadaDoPomodoro() {
+  const proxima = MISSIONS.find((m) => !state.completed.includes(m.id));
+  $('#btn-pomodoro')?.classList.toggle('precisa-de-energia', Boolean(proxima) && state.energy < proxima.costEnergy);
+}
+
 function syncHUDImmediate() {
   displayEnergy = state.energy; displayCoins = state.coins; displayImpact = state.impact;
   hudEnergy.textContent = state.energy; hudCoins.textContent = state.coins;
-  hudImpact.textContent = state.impact.toFixed(1);
+  hudImpact.textContent = pontosDeImpacto(state.impact);
   hudProgress.style.width = ((state.completed.length / MISSIONS.length) * 100) + '%';
   hudProgressText.textContent = `${state.completed.length}/${MISSIONS.length}`;
+  atualizarChamadaDoPomodoro();
 }
 
 function showToast(msg, type = 'info') {
@@ -272,6 +287,7 @@ $$('[data-menu-action]').forEach((btn) => {
     // (links na checkbox de consentimento): nesses casos não há menu aberto.
     closeModal('modal-menu');
     const open = (id) => setTimeout(() => openModal(id), 220);
+    if (action === 'missions')    setTimeout(() => openMissionsList(), 220);
     if (action === 'donate')      open('modal-donate');
     if (action === 'about')       setTimeout(() => { renderTeam(); renderCredits(); openModal('modal-about'); }, 220);
     if (action === 'auth')        open('modal-auth');
@@ -581,6 +597,54 @@ function plantTree(nearLat, nearLng, count) {
   renderPlantedTreesOnGlobe();
 }
 
+// Lista de missões. O globo só mostra os marcadores da face visível, então
+// quem navega pelo teclado ou com leitor de tela não alcançava as missões do
+// outro lado. Aqui as oito ficam sempre à mão, cada uma com a sua situação.
+const SITUACAO_DA_MISSAO = { complete: 'Concluída', available: 'Disponível', locked: 'Bloqueada' };
+
+function openMissionsList() {
+  const lista = $('#missions-list');
+  if (!lista) return;
+  lista.replaceChildren(...MISSIONS.map((mission) => {
+    const situacao = getNodeState(mission);
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.className = `missions-list__item missions-list__item--${situacao}`;
+    botao.dataset.mission = String(mission.id);
+    // Bloqueada continua focável, para o leitor de tela dizer por que não abre.
+    if (situacao === 'locked') botao.setAttribute('aria-disabled', 'true');
+
+    const numero = document.createElement('span');
+    numero.className = 'missions-list__numero';
+    numero.textContent = String(mission.id);
+    const texto = document.createElement('span');
+    texto.className = 'missions-list__texto';
+    const titulo = document.createElement('strong');
+    titulo.textContent = mission.title;
+    const lugar = document.createElement('span');
+    lugar.textContent = mission.location;
+    texto.append(titulo, lugar);
+    const selo = document.createElement('span');
+    selo.className = 'missions-list__situacao';
+    selo.textContent = SITUACAO_DA_MISSAO[situacao];
+    botao.append(numero, texto, selo);
+
+    botao.addEventListener('click', () => {
+      if (situacao === 'locked') {
+        showToast('Complete a missão anterior para desbloquear!', 'info');
+        return;
+      }
+      closeModal('modal-missions');
+      flyToMission(mission);
+      setTimeout(() => openMissionCard(mission), 250);
+    });
+    const li = document.createElement('li');
+    li.append(botao);
+    return li;
+  }));
+  openModal('modal-missions');
+}
+
 // Card da missão (modal que abre ao clicar num marcador)
 function openMissionCard(mission) {
   state.currentMission = mission;
@@ -599,7 +663,7 @@ function openMissionCard(mission) {
   } else {
     missionCost.textContent = `-${mission.costEnergy} energia`;
     missionReward.textContent = `+${mission.rewardCoins} moedas`;
-    missionImpact.textContent = `−${mission.impactCO2} kg CO₂`;
+    missionImpact.textContent = `+${pontosDeImpacto(mission.impactCO2)} de impacto`;
   }
 
   if (missionPhoto && mission.photo) {
@@ -710,7 +774,7 @@ function completeMission(mission, perfect) {
   }, 3500);
 
   showToast(`Missão "${mission.title}" completa!`, 'success');
-  setTimeout(() => showToast(`+${mission.rewardCoins} moedas  •  −${mission.impactCO2} kg CO₂`, 'reward'), 700);
+  setTimeout(() => showToast(`+${mission.rewardCoins} moedas  •  +${pontosDeImpacto(mission.impactCO2)} de impacto`, 'reward'), 700);
 
   if (state.completed.length === MISSIONS.length) {
     setTimeout(() => showToast('Você combateu resíduos em 8 biomas. Parabéns!', 'success'), 4500);
@@ -737,7 +801,7 @@ function showCompletionPhoto(mission) {
       <div class="completion-info">
         <h3>🌍 ${mission.title}</h3>
         <p class="completion-loc">📍 ${mission.location}</p>
-        <p class="completion-impact">−${mission.impactCO2} kg CO₂ evitados</p>
+        <p class="completion-impact">+${pontosDeImpacto(mission.impactCO2)} de impacto</p>
       </div>
     </div>
   `;

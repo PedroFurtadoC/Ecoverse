@@ -19,7 +19,7 @@ O Ecoverse é o trabalho final da disciplina de Sustentabilidade Ambiental da **
 - [Globe.GL](https://github.com/vasturiano/globe.gl) e [Three.js](https://threejs.org): visualização 3D do globo (MIT).
 - [Vite](https://vitejs.dev): bundler (MIT).
 - [Supabase JS](https://github.com/supabase/supabase-js): Auth e banco (MIT).
-- [Outfit (Google Fonts)](https://fonts.google.com/specimen/Outfit): tipografia (OFL 1.1).
+- [Outfit](https://github.com/Outfitio/Outfit-Fonts), de The Outfit Project Authors: tipografia. O arquivo fica em `public/fonts/`, junto do texto da licença (SIL Open Font License 1.1).
 
 As estatísticas das missões e das dicas da tela de carregamento citam a fonte em comentário no código (UNEP, MapBiomas, SOS Mata Atlântica, AIMS, FAO e outras). As perguntas dos quizzes e parte dos fatos dos minigames ainda não têm fonte registrada item a item.
 

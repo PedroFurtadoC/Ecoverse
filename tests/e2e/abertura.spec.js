@@ -23,10 +23,11 @@ test.describe('abertura', () => {
 
   test('o card da missão mostra custo, recompensa e o crédito da foto', async ({ page }) => {
     await abrirSite(page);
-    await abrirCardDaMissao(page, 1);
+    await abrirCardDaMissao(page, 1, { peloGlobo: true });
     await expect(page.locator('#mission-title')).toHaveText('Plásticos no rio Amazonas');
     await expect(page.locator('#mission-cost')).toHaveText('-1 energia');
     await expect(page.locator('#mission-reward')).toHaveText('+10 moedas');
+    await expect(page.locator('#mission-impact')).toHaveText('+0,5 de impacto');
     await expect(page.locator('#mission-photo-credit')).toContainText('Neil Palmer');
     await expect(page.locator('#btn-start-mission')).toBeEnabled();
   });

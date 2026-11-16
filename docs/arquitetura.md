@@ -25,7 +25,7 @@ Apoio: `src/js/services/` fala com o Supabase (auth, sync), `src/js/utils/` guar
    ↓
 [ModuloN]  → montar(), start(), e no fim onGameEnd({success, perfect})
    ↓
-[completeMission]  → credita moedas+CO₂, salva, planta árvores, atualiza globo
+[completeMission]  → credita moedas e impacto, salva, planta árvores, atualiza globo
    ↓
 [checkAchievements]  → desbloqueia conquistas se aplicável
 ```
