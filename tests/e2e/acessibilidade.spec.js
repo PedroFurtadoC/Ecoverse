@@ -66,4 +66,15 @@ test.describe('acessibilidade automática (axe)', () => {
       expect(await violacoes(page, tela.seletor)).toEqual([]);
     });
   }
+
+  // No celular o HUD muda de forma (botões em coluna, rótulos menores), e um
+  // rótulo escondido ali deixava o botão dos quizzes sem nome.
+  test('tela principal no celular sem violação de WCAG 2.2 AA', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await abrirSite(page, { save: { energy: 3, coins: 0, completed: [1] } });
+    await page.waitForTimeout(600);
+    expect(await violacoes(page, TELAS[0].seletor)).toEqual([]);
+    await expect(page.locator('#btn-quiz-ods')).toHaveAccessibleName('Quizzes');
+    await expect(page.locator('#btn-quiz-ods .hud-btn-label')).toBeVisible();
+  });
 });

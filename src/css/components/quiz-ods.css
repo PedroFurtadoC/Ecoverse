@@ -765,7 +765,6 @@
   .qop-option { padding: 12px 14px; font-size: 13px; }
   .qop-result-card { padding: 30px 20px; }
   .qop-result-title { font-size: 22px; }
-  .hud-btn--quiz .hud-btn-label { display: none; }
 }
 
 @media (max-width: 380px) {

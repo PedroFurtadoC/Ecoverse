@@ -315,9 +315,9 @@ async function renderLeaderboard() {
           <li class="lb-row${souEu(r) ? ' lb-row--me' : ''}">
             <span class="lb-rank">${i + 1}</span>
             <span class="lb-name">${escapeHtml(r.display_name || 'Sem nome')}</span>
-            <span class="lb-stat" title="Moedas">🪙 ${numero(r.coins)}</span>
-            <span class="lb-stat" title="Missões">🌍 ${numero(r.missions_count)}</span>
-            <span class="lb-stat" title="Pomodoros">🍅 ${numero(r.pomodoros_completed)}</span>
+            <span class="lb-stat" title="Moedas"><span aria-hidden="true">🪙</span> ${numero(r.coins)}<span class="sr-only"> moedas</span></span>
+            <span class="lb-stat" title="Missões"><span aria-hidden="true">🌍</span> ${numero(r.missions_count)}<span class="sr-only"> missões</span></span>
+            <span class="lb-stat" title="Pomodoros"><span aria-hidden="true">🍅</span> ${numero(r.pomodoros_completed)}<span class="sr-only"> sessões de foco</span></span>
           </li>
         `).join('')}
       </ol>

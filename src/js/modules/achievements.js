@@ -89,11 +89,16 @@ function mostrarProximoAviso() {
     requestAnimationFrame(() => notif.classList.add('show'));
   });
 
-  // Com outra na fila, cada aviso fica um pouco menos.
-  setTimeout(() => {
+  let saindo = false;
+  const sair = () => {
+    if (saindo) return;
+    saindo = true;
     notif.classList.remove('show');
     setTimeout(() => { notif.remove(); mostrarProximoAviso(); }, 600);
-  }, fila.length > 0 ? 2800 : 4000);
+  };
+  notif.addEventListener('click', sair);
+  // Com outra na fila, cada aviso fica um pouco menos.
+  setTimeout(sair, fila.length > 0 ? 2800 : 4000);
 }
 
 export const AchievementSystem = { init, check, getUnlocked, renderGallery, showUnlockNotification };
