@@ -231,3 +231,5 @@ A pasta [`migracoes/`](./migracoes/) guarda mudanças de banco escritas e testad
 | `03-limites-do-progresso.sql` | O banco recusa progresso impossível (moedas acima do teto, missão que não existe, conquista inventada). Traz uma consulta de conferência para rodar antes. |
 
 O site já funciona com o banco de antes e com o de depois de cada uma, então elas podem entrar em qualquer momento em relação ao deploy do código.
+
+A subpasta [`migracoes/ecosquad/`](./migracoes/ecosquad/) é de outra natureza: traz o banco de uma proposta (turmas e metas coletivas) que ainda depende de decisão sobre contas de professor e dados de menores. O desenho está em [`docs/ecosquad-proposta.md`](../docs/ecosquad-proposta.md). Não aplique junto com as três acima.

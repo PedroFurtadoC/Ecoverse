@@ -425,6 +425,55 @@
 
     <div
       class="modal-overlay"
+      id="modal-squad"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="squad-modal-title"
+    >
+      <div class="modal modal--largo">
+        <div class="modal-header">
+          <h2 class="modal-title" id="squad-modal-title">🤝 Turma</h2>
+          <button
+            class="modal-close"
+            data-close="modal-squad"
+            aria-label="Fechar"
+          >
+            ✕
+          </button>
+        </div>
+        <div class="modal-body" id="squad-corpo"></div>
+      </div>
+    </div>
+
+    <div
+      class="modal-overlay"
+      id="modal-ecolab"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ecolab-modal-title"
+    >
+      <div class="modal modal--largo">
+        <div class="modal-header">
+          <h2 class="modal-title" id="ecolab-modal-title">🧪 EcoLab</h2>
+          <button
+            class="modal-close"
+            data-close="modal-ecolab"
+            aria-label="Fechar"
+          >
+            ✕
+          </button>
+        </div>
+        <div class="modal-body">
+          <p class="ecolab-painel__nota">
+            Nove experimentos para pôr a mão na massa: separar, montar o caminho de um resíduo e escolher o que fazer. Não gasta energia e não dá moedas. Aqui o que vale são as estrelas.
+          </p>
+          <ol class="ecolab-lista" id="ecolab-list"></ol>
+        </div>
+      </div>
+    </div>
+
+    <div
+      class="modal-overlay"
       id="modal-biomes"
       role="dialog"
       aria-modal="true"
@@ -610,6 +659,16 @@
             <button class="menu-item" data-menu-action="missions">
               🗺️ Missões
               <span class="menu-badge">Lista</span>
+            </button>
+
+            <button class="menu-item" data-menu-action="squad" id="menu-squad" hidden>
+              🤝 Turma
+              <span class="menu-badge">Protótipo</span>
+            </button>
+
+            <button class="menu-item" data-menu-action="ecolab">
+              🧪 EcoLab
+              <span class="menu-badge">Experimentos</span>
             </button>
 
             <button class="menu-item" data-menu-action="biomes">

@@ -14,6 +14,10 @@ const { LOADING, READY, STARTING, PLAYING, PAUSED, COMPLETED, ERROR, CANCELLED }
 
 const carregador = criarCarregador();
 const modulos = new Map();
+// Jogos apresentados depois, por módulos que só são baixados quando usados
+// (o EcoLab). Os das missões ficam no registro fixo.
+const extras = new Map();
+const definicaoDe = (tipo) => JOGOS[tipo] ?? extras.get(tipo);
 const errosRecentes = [];
 
 let sessao = null;
@@ -24,7 +28,7 @@ let teclasLigadas = false;
 // pede o arquivo de novo.
 function pegarModulo(tipo) {
   if (!modulos.has(tipo)) {
-    modulos.set(tipo, JOGOS[tipo].carregar().catch((erro) => {
+    modulos.set(tipo, definicaoDe(tipo).carregar().catch((erro) => {
       modulos.delete(tipo);
       throw erro;
     }));
@@ -82,7 +86,7 @@ async function preparar(s) {
     if (s !== sessao || s.cancelamento.signal.aborted) return;
 
     const Classe = modulo[s.jogo.classe];
-    const instancia = new Classe(palco.area(), (resultado) => terminar(s, resultado));
+    const instancia = new Classe(palco.area(), (resultado) => terminar(s, resultado), s.jogo.opcoes ?? {});
     instancia.recursos = recursos;
     s.instancia = instancia;
     // Com montar(), o jogo deixa a tela e os controles prontos sem começar a
@@ -147,7 +151,12 @@ function terminar(s, resultado) {
 
   const venceu = resultado?.success === true;
   const perfeito = venceu && resultado?.perfect === true;
-  s.melhor = { success: s.melhor.success || venceu, perfect: s.melhor.perfect || perfeito };
+  const pontos = venceu && Number.isFinite(resultado?.finalScore) ? resultado.finalScore : 0;
+  s.melhor = {
+    success: s.melhor.success || venceu,
+    perfect: s.melhor.perfect || perfeito,
+    pontos: Math.max(s.melhor.pontos, pontos)
+  };
 
   // Jogo que ainda mostra a própria tela de fim já passou por ela.
   if (s.jogo.resultadoProprio) {
@@ -179,7 +188,7 @@ function cancelar(s) {
   fechar(s, s.melhor);
 }
 
-function fechar(s, { success, perfect }) {
+function fechar(s, { success, perfect, pontos }) {
   destruirInstancia(s);
   palco.fechar();
   // As imagens decodificadas da partida saem da memória. Os arquivos seguem
@@ -187,7 +196,7 @@ function fechar(s, { success, perfect }) {
   carregador.esquecer();
   sessao = null;
   ganchos.aoFechar();
-  s.aoFim(success, perfect);
+  s.aoFim(success, perfect, { pontos });
 }
 
 // Botão Voltar e tecla Esc. No meio da partida os dois pausam, e a saída
@@ -218,10 +227,10 @@ export function open(tipo, aoFim) {
   // Já existe uma partida na tela: um segundo pedido (clique duplo) não abre outra.
   if (sessao) return false;
 
-  const jogo = JOGOS[tipo];
+  const jogo = definicaoDe(tipo);
   if (!jogo) {
     console.warn(`[minigames] rota desconhecida: ${tipo}`);
-    aoFim(true, false);
+    aoFim(true, false, { pontos: 0 });
     return true;
   }
 
@@ -236,7 +245,7 @@ export function open(tipo, aoFim) {
     repeticao: false,
     // O melhor desfecho da sessão é o que vale: quem venceu e resolveu jogar
     // de novo não perde a vitória se for pior na revanche.
-    melhor: { success: false, perfect: false }
+    melhor: { success: false, perfect: false, pontos: 0 }
   };
   sessao = s;
 
@@ -250,10 +259,18 @@ export function open(tipo, aoFim) {
   return true;
 }
 
+// Apresenta um jogo que não é de missão. A definição tem o mesmo formato
+// das entradas de shell/registro.js. Nome que já existe não é trocado.
+export function registrar(tipo, definicao) {
+  if (JOGOS[tipo] || extras.has(tipo)) return false;
+  extras.set(tipo, Object.freeze({ ...definicao }));
+  return true;
+}
+
 // Adianta o download do jogo e dos recursos dele, sem abrir nada. Chamado
 // quando o card da missão aparece. Quem pediu economia de dados fica de fora.
 export function precarregar(tipo) {
-  if (!JOGOS[tipo] || navigator.connection?.saveData) return;
+  if (!definicaoDe(tipo) || navigator.connection?.saveData) return;
   pegarModulo(tipo)
     .then((modulo) => carregador.carregar(modulo.MANIFESTO ?? {}))
     .catch(() => { /* a abertura de verdade tenta de novo e mostra o erro */ });
@@ -297,4 +314,4 @@ export function diagnostico() {
   };
 }
 
-export const MiniGames = { open, precarregar, aquecer, configurar, estaAberto, diagnostico };
+export const MiniGames = { open, precarregar, aquecer, configurar, estaAberto, diagnostico, registrar };

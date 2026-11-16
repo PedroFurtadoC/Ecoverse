@@ -11,6 +11,7 @@ import * as Sync from './services/sync.js';
 import * as AuthUI from './modules/auth-ui.js';
 import { escapeHtml } from './utils/html.js';
 import { biomasQueAvancaram, retratoDoProgresso, ETAPAS } from './modules/impacto/etapas.js';
+import { squadLigado } from './modules/squad/chave.js';
 
 // Modo de teste: `?dev=free` na URL libera as missões pra revisar o jogo:
 // todas abertas, sem custo de energia, e nenhuma partida conta como concluída
@@ -290,6 +291,8 @@ $$('[data-menu-action]').forEach((btn) => {
     const open = (id) => setTimeout(() => openModal(id), 220);
     if (action === 'missions')    setTimeout(() => openMissionsList(), 220);
     if (action === 'biomes')      setTimeout(() => openBiomes(), 220);
+    if (action === 'ecolab')      setTimeout(() => openEcoLab(), 220);
+    if (action === 'squad')       setTimeout(() => openSquad(), 220);
     if (action === 'donate')      open('modal-donate');
     if (action === 'about')       setTimeout(() => { renderTeam(); renderCredits(); openModal('modal-about'); }, 220);
     if (action === 'auth')        open('modal-auth');
@@ -670,6 +673,43 @@ async function openBiomes() {
 }
 
 $('#btn-impact')?.addEventListener('click', () => openBiomes());
+
+// EcoSquad: protótipo, desligado por padrão. Sem a chave, o item do menu
+// continua escondido e o pacote do protótipo nem é baixado.
+if (squadLigado()) $('#menu-squad')?.removeAttribute('hidden');
+
+async function openSquad() {
+  const corpo = $('#squad-corpo');
+  if (!corpo || !squadLigado()) return;
+  const { abrirPainel } = await import('./modules/squad/painel.js');
+  abrirPainel(corpo, { estado: state });
+  openModal('modal-squad');
+}
+
+// EcoLab. O painel, o catálogo e os experimentos ficam em pacotes à parte,
+// baixados só quando alguém abre o laboratório.
+async function openEcoLab() {
+  const lista = $('#ecolab-list');
+  if (!lista) return;
+  const { preencherPainel } = await import('./modules/ecolab/painel.js');
+  preencherPainel(lista, state.ecolab, { aoAbrir: abrirExperimento });
+  openModal('modal-ecolab');
+}
+
+// O experimento abre pelo mesmo shell dos minigames. Não cobra energia nem
+// paga moedas: no fim, só as estrelas são guardadas, e o painel reabre.
+function abrirExperimento(experimento) {
+  if (MiniGames.estaAberto()) return;
+  closeModal('modal-ecolab');
+  MiniGames.open(`ecolab_${experimento.id}`, async (success, _perfect, { pontos }) => {
+    if (success) {
+      const { registrarEstrelas } = await import('./modules/ecolab/progresso.js');
+      // Só o save local: a nuvem não guarda o EcoLab.
+      if (registrarEstrelas(state.ecolab, experimento.id, pontos)) saveState();
+    }
+    openEcoLab();
+  });
+}
 
 // Retrato do progresso na última conferência. Quando um quiz faz um bioma
 // mudar de etapa, o jogador fica sabendo na hora.

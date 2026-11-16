@@ -16,8 +16,22 @@ function initialState() {
     // Vive aqui no estado principal pra ir junto com o save e o sync na nuvem.
     quizzes: {},
     eggCompleted: false,
+    // Estrelas do EcoLab por experimento: { separacao: 3, ... }. Fica só
+    // neste aparelho: a nuvem não tem coluna para isso.
+    ecolab: {},
     lastSavedAt: null
   };
+}
+
+// Só o que tem cara de estrela (1 a 3) entra, e em quantidade limitada: o
+// save pode ter sido editado à mão.
+function estrelasValidas(bruto) {
+  const limpo = {};
+  if (!bruto || typeof bruto !== 'object') return limpo;
+  for (const [id, valor] of Object.entries(bruto).slice(0, 40)) {
+    if (/^[a-z][a-z0-9-]{0,30}$/.test(id) && Number.isInteger(valor) && valor >= 1 && valor <= 3) limpo[id] = valor;
+  }
+  return limpo;
 }
 
 export const state = initialState();
@@ -63,6 +77,7 @@ export function saveState() {
       plantedTrees: state.plantedTrees,
       quizzes: state.quizzes,
       eggCompleted: state.eggCompleted,
+      ecolab: state.ecolab,
       lastSavedAt: state.lastSavedAt
     }));
   } catch (e) { /* silent */ }
@@ -84,6 +99,7 @@ export function loadState() {
       state.plantedTrees        = s.plantedTrees ?? [];
       state.quizzes             = s.quizzes ?? {};
       state.eggCompleted        = s.eggCompleted === true;
+      state.ecolab              = estrelasValidas(s.ecolab);
       state.lastSavedAt         = s.lastSavedAt ?? null;
     }
   } catch (e) { /* start fresh */ }
@@ -112,7 +128,16 @@ export function applySaveFromOtherTab(json) {
   });
   const achouEgg = outro.eggCompleted === true && !state.eggCompleted;
   if (achouEgg) state.eggCompleted = true;
-  return mudou || achouEgg;
+
+  // EcoLab: fica a melhor marca de cada experimento.
+  let mudouEcoLab = false;
+  for (const [id, estrelas] of Object.entries(estrelasValidas(outro.ecolab))) {
+    if (estrelas > (state.ecolab[id] ?? 0)) {
+      state.ecolab[id] = estrelas;
+      mudouEcoLab = true;
+    }
+  }
+  return mudou || achouEgg || mudouEcoLab;
 }
 
 // Formato do progresso na tabela `progress` do Supabase (snake_case). É o que
