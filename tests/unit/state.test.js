@@ -197,3 +197,56 @@ describe('duas abas no mesmo navegador', () => {
     expect(state.coins).toBe(7);
   });
 });
+
+describe('estrelas do EcoLab', () => {
+  it('começam vazias, são gravadas e voltam na leitura', () => {
+    expect(state.ecolab).toEqual({});
+    state.ecolab = { separacao: 3, reciclagem: 2 };
+    saveState();
+    state.ecolab = {};
+    loadState();
+    expect(state.ecolab).toEqual({ separacao: 3, reciclagem: 2 });
+  });
+
+  it('save antigo, sem o campo, carrega sem estrelas', () => {
+    localStorage.setItem(GAME_CONFIG.storageKey, JSON.stringify({ energy: 3, coins: 10, completed: [1] }));
+    loadState();
+    expect(state.ecolab).toEqual({});
+    expect(state.completed).toEqual([1]);
+  });
+
+  it('o que não tem cara de estrela é descartado na leitura', () => {
+    localStorage.setItem(GAME_CONFIG.storageKey, JSON.stringify({
+      ecolab: { separacao: 3, oceanos: 9, consumo: 0, descarte: '3', '<script>': 2, circular: 2.5, reciclagem: 1 }
+    }));
+    loadState();
+    expect(state.ecolab).toEqual({ separacao: 3, reciclagem: 1 });
+  });
+
+  it('campo que não é objeto vira vazio', () => {
+    for (const estragado of [null, 7, 'texto', []]) {
+      localStorage.setItem(GAME_CONFIG.storageKey, JSON.stringify({ ecolab: estragado }));
+      loadState();
+      expect(state.ecolab).toEqual({});
+    }
+  });
+
+  it('não vão para a nuvem', () => {
+    state.ecolab = { separacao: 3 };
+    expect(Object.keys(toCloudSnapshot())).not.toContain('ecolab');
+  });
+
+  it('entre duas abas, fica a melhor marca de cada experimento', () => {
+    state.ecolab = { separacao: 2, reciclagem: 3 };
+    const mudou = applySaveFromOtherTab(JSON.stringify({ ecolab: { separacao: 3, reciclagem: 1, oceanos: 2 } }));
+    expect(mudou).toBe(true);
+    expect(state.ecolab).toEqual({ separacao: 3, reciclagem: 3, oceanos: 2 });
+    expect(applySaveFromOtherTab(JSON.stringify({ ecolab: { separacao: 1 } }))).toBe(false);
+  });
+
+  it('voltar ao começo apaga as estrelas', () => {
+    state.ecolab = { separacao: 3 };
+    resetState();
+    expect(state.ecolab).toEqual({});
+  });
+});
