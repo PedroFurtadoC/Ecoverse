@@ -1,87 +1,141 @@
 // Missão 7: Microplástico na Grande Barreira de Coral.
+//
+// Plástico e peixes atravessam o recife em direção aos corais. O jogador
+// recolhe o plástico tocando nele e deixa os peixes passarem. Plástico que
+// chega aos corais e toque em peixe custam saúde ao recife. Vence quem chega
+// ao fim dos 60 segundos com o recife vivo.
+//
 // Contrato e exemplos: src/js/modules/minigames/README.md
 
 import { criarRelogio } from '../shell/relogio.js';
+import { criarHud } from '../shell/hud.js';
 import { sprite, imagens } from '../shell/sprites.js';
 import '../../../../css/components/minigame-thiago-7.css';
 
+const DURACAO_MS     = 60_000;
+const DANO_PLASTICO  = 7;
+const DANO_PEIXE     = 10;
+const PONTOS_PLASTICO = 10;
+const CHANCE_PEIXE   = 0.3;
+// A dificuldade sobe com o tempo de partida: no começo um item leva 7 s para
+// cruzar o recife e nasce um por segundo; no fim, 3,2 s e pouco mais de dois
+// por segundo.
+const TRAVESSIA_INICIO_MS = 7000;
+const TRAVESSIA_FIM_MS    = 3200;
+const INTERVALO_INICIO_MS = 1050;
+const INTERVALO_FIM_MS    = 430;
+
+const PLASTICOS = [
+  { id: 'pet',    sprite: 'waste-plastic-pet',  nome: 'garrafa PET',   artigo: 'A' },
+  { id: 'sacola', sprite: 'waste-plastic-bag',  nome: 'sacola',        artigo: 'A' },
+  { id: 'micro',  sprite: 'waste-microplastic', nome: 'microplástico', artigo: 'O' },
+  { id: 'isopor', sprite: 'waste-styrofoam',    nome: 'isopor',        artigo: 'O' },
+];
+const PEIXE = { id: 'peixe', nome: 'peixe' };
+const CORES_DE_PEIXE = ['', 'm7-peixe--azul', 'm7-peixe--verde'];
+
 export const MANIFESTO = {
-  essenciais: imagens(['waste-plastic-pet', 'waste-microplastic']),
+  essenciais: imagens(PLASTICOS.map((p) => p.sprite)),
   opcionais: [{ tipo: 'fonte', familia: 'Outfit', peso: 700 }],
 };
+
+const misturar = (a, b, t) => a + (b - a) * t;
 
 export class Modulo7 {
   constructor(container, onGameEnd) {
     this.container = container;
     this.onGameEnd = onGameEnd;
-    this.score = 0;
-    this.health = 100;
-    this.combo = 0;
-    this.multiplier = 1;
-    this.gameActive = false;
-    this.items = [];
-    this.spawnTimer = 0;
-    this.lastTime = 0;
-    this.startTime = 0;
-    this.plasticFactor = 0;
-    this.boundLoop = this.gameLoop.bind(this);
     // Tempo da partida: para na pausa, e os timers do jogo contam por ele.
     this.relogio = criarRelogio();
-    this.pausado = false;
     this.quadro = null;
+    this.pausado = false;
+    this.encerrado = false;
+    this.laco = () => this._laco();
+    this.aoTeclar = (e) => this._tecla(e);
+    this._zerar();
   }
 
-  // Monta o recife e o placar, sem começar a contar. O shell chama antes de
-  // liberar o botão "Jogar"; o "Tentar Novamente" chama para recomeçar.
+  get movimentoReduzido() {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  _zerar() {
+    this.itens = [];
+    this.proximoId = 1;
+    this.tempo = 0;
+    this.ateNascer = INTERVALO_INICIO_MS * 0.5;
+    this.ateBolha = 0;
+    this.saude = 100;
+    this.pontos = 0;
+    this.combo = 0;
+    this.multiplicador = 1;
+    this.maiorCombo = 0;
+    this.recolhidos = 0;
+    this.chegaram = 0;
+    this.peixesTocados = 0;
+    this.foco = null;
+    this.segundosNoHud = null;
+  }
+
+  // Deixa o recife, o placar e os controles prontos, sem contar tempo.
   montar() {
-    // Timers da partida anterior não podem alcançar a nova.
     this.relogio.limpar();
-    this.gameActive = false;
-    this.score = 0; this.health = 100; this.combo = 0; this.multiplier = 1;
-    this.items = []; this.plasticFactor = 0;
+    this._zerar();
+    this.encerrado = false;
 
     this.container.innerHTML = `
-      <div class="thiago-7-container">
-        <div class="thiago-7-god-rays"></div>
-        <div class="thiago-7-banner"></div>
-        <div id="t7-marine-snow-container" style="position: absolute; inset: 0; pointer-events: none; z-index: 2;"></div>
-        <div id="t7-bubbles-container" style="position: absolute; inset: 0; pointer-events: none; z-index: 100;"></div>
-        <div id="t7-damage-flash" class="thiago-7-damage-flash"></div>
-
-        <div class="thiago-7-hud">
-          <div class="thiago-7-stat">PONTOS: <span id="t7-score">0</span><div id="t7-combo" class="thiago-7-combo" style="display: none;">x1 Combo</div></div>
-          <div class="thiago-7-stat">SAÚDE DO CORAL<div id="t7-health-bar" class="thiago-7-health-bar"><div id="t7-health" class="thiago-7-health-fill" style="width: 100%"></div></div></div>
-        </div>
-
-        <div id="t7-game-area" style="position: absolute; inset: 0; overflow: hidden; z-index: 50;">
-          <div class="thiago-7-corals-zone">
-            <div class="thiago-7-coral-art c1"></div>
-            <div class="thiago-7-coral-art c2"></div>
-            <div class="thiago-7-coral-art c3"></div>
-            <div class="thiago-7-coral-art c4"></div>
-            <div class="thiago-7-coral-art c5"></div>
+      <div class="mg-jogo m7-jogo" data-estado="pronto">
+        <div class="mg-jogo__area m7-area">
+          <div class="m7-decor" aria-hidden="true">
+            <div class="m7-raios"></div>
+            <div class="m7-areia"></div>
           </div>
+          <div class="m7-campo" tabindex="-1" role="group" aria-label="Recife: plástico e peixes passando"></div>
+          <div class="m7-recife">
+            <div class="m7-recife__corais" aria-hidden="true">
+              <span class="m7-coral m7-coral--1"></span>
+              <span class="m7-coral m7-coral--2"></span>
+              <span class="m7-coral m7-coral--3"></span>
+              <span class="m7-coral m7-coral--4"></span>
+              <span class="m7-coral m7-coral--5"></span>
+            </div>
+            <p class="m7-recife__rotulo" aria-hidden="true">Corais <strong>100%</strong></p>
+          </div>
+          <div class="m7-dano" aria-hidden="true"></div>
         </div>
-        <div id="t7-overlay" class="thiago-7-overlay" style="display: none;"></div>
-      </div>
-    `;
+      </div>`;
 
-    this.gameArea = this.container.querySelector('#t7-game-area');
-    // Isola o layout da área de jogo pra os items (peixes/plásticos) não
-    // dispararem reflow no shell inteiro a cada frame.
-    this.gameArea.style.contain = 'strict';
+    this.raiz = this.container.querySelector('.m7-jogo');
+    this.area = this.raiz.querySelector('.m7-area');
+    this.campo = this.raiz.querySelector('.m7-campo');
+    this.recife = this.raiz.querySelector('.m7-recife');
+    this.rotuloSaude = this.raiz.querySelector('.m7-recife__rotulo strong');
+    this.decor = this.raiz.querySelector('.m7-decor');
+    this.dano = this.raiz.querySelector('.m7-dano');
 
-    this.scoreEl = this.container.querySelector('#t7-score');
-    this.comboEl = this.container.querySelector('#t7-combo');
-    this.healthEl = this.container.querySelector('#t7-health');
-    this.healthBarEl = this.container.querySelector('#t7-health-bar');
-    this.overlayEl = this.container.querySelector('#t7-overlay');
-    this.bubblesContainer = this.container.querySelector('#t7-bubbles-container');
-    this.marineSnowContainer = this.container.querySelector('#t7-marine-snow-container');
-    this.damageFlashEl = this.container.querySelector('#t7-damage-flash');
+    this.hud = criarHud(this.raiz, {
+      objetivo: 'Proteja o recife até o tempo acabar',
+      itens: [
+        { id: 'tempo', rotulo: 'Tempo', valor: `${DURACAO_MS / 1000} s` },
+        { id: 'recife', rotulo: 'Corais', valor: '100%' },
+        { id: 'pontos', rotulo: 'Pontos', valor: '0' },
+        { id: 'combo', rotulo: 'Combo', valor: '×1' },
+      ],
+    });
+    this.raiz.insertBefore(this.hud.el, this.area);
+    this._mostrarSaude();
 
-    for (let i = 0; i < 15; i++) this.createMarineSnow();
-    // O tempo só começa a correr no start().
+    // Girar o aparelho ou mudar a janela refaz as faixas e o tamanho dos
+    // itens; a posição de cada um ao longo do caminho é guardada em fração.
+    this.observador?.disconnect();
+    this.observador = new ResizeObserver(() => this._medir());
+    this.observador.observe(this.area);
+    this._medir();
+
+    if (!this.movimentoReduzido) this._criarNeve();
+
+    document.removeEventListener('keydown', this.aoTeclar);
+    document.addEventListener('keydown', this.aoTeclar);
     this.relogio.pausar();
     this._montado = true;
   }
@@ -90,225 +144,400 @@ export class Modulo7 {
     if (!this._montado) this.montar();
     this._montado = false;
     this.relogio.retomar();
-    this.gameActive = true;
-    this.startTime = this.lastTime = this.relogio.agora();
-    this.bubbleTimer = 0; this.spawnTimer = 0;
-    this.quadro = requestAnimationFrame(this.boundLoop);
+    this.raiz.dataset.estado = 'jogando';
+    this.ultimo = this.relogio.agora();
+    this.quadro = requestAnimationFrame(this.laco);
   }
 
-  createBubble() {
-    if (!this.bubblesContainer) return;
-    const bubble = document.createElement('div');
-    bubble.className = 'thiago-7-bubble';
-    const size = 8 + Math.random() * 20; const xPos = Math.random() * 100;
-    const drift = (Math.random() - 0.5) * 100; const duration = 4 + Math.random() * 6;
-    bubble.style.width = size + 'px'; bubble.style.height = size + 'px';
-    bubble.style.left = xPos + '%'; bubble.style.setProperty('--x', drift + 'px'); bubble.style.setProperty('--d', duration + 's');
-    this.bubblesContainer.appendChild(bubble);
-    this.relogio.depois(() => { if(bubble.parentNode) bubble.remove(); }, duration * 1000);
-  }
-
-  createMarineSnow() {
-    if (!this.marineSnowContainer) return;
-    const snow = document.createElement('div');
-    snow.className = 'thiago-7-marine-snow';
-    const duration = 10 + Math.random() * 20;
-    snow.style.left = Math.random() * 100 + '%'; snow.style.top = -Math.random() * 20 + '%';
-    snow.style.setProperty('--tx', (Math.random() - 0.5) * 200 + 'px'); snow.style.setProperty('--d', duration + 's');
-    this.marineSnowContainer.appendChild(snow);
-    this.relogio.depois(() => { if(snow.parentNode) snow.remove(); }, duration * 1000);
-  }
-
-  gameLoop() {
-    if (!this.gameActive || this.pausado) return;
-    const now = this.relogio.agora();
-    const dt = Math.min(now - this.lastTime, 100); this.lastTime = now;
-    // Os peixes perdem a cor conforme o recife adoece, ou seja, conforme o
-    // plástico escapa. Antes eles acinzentavam só com o passar do tempo.
-    this.plasticFactor = 1 - this.health / 100;
-
-    this.bubbleTimer += dt;
-    if (this.bubbleTimer > 800) { this.createBubble(); if (Math.random() > 0.4) this.createMarineSnow(); this.bubbleTimer = 0; }
-
-    this.spawnTimer += dt;
-    if (this.spawnTimer > Math.max(450, 1200 - (this.score * 1.5))) { this.spawnItem(); this.spawnTimer = 0; }
-
-    this.updateItems(dt, now);
-    if (this.gameActive) this.quadro = requestAnimationFrame(this.boundLoop);
-  }
-
-  spawnItem() {
-    if (!this.gameArea) return;
-    const rand = Math.random();
-    let type, asset;
-    if (rand < 0.25) type = 'fish';
-    else if (rand < 0.45) { type = 'pet'; asset = 'waste-plastic-pet'; }
-    else if (rand < 0.65) { type = 'microplastic'; asset = 'waste-microplastic'; }
-    else if (rand < 0.8) type = 'bag';
-    else if (rand < 0.9) type = 'jug';
-    else type = 'straw';
-
-    const el = document.createElement('div');
-    el.className = `thiago-7-item thiago-7-${type}`;
-    if (asset) el.style.backgroundImage = `url('${sprite(asset)}')`;
-    if (type === 'fish') el.classList.add('is-plastic');
-
-    const areaH = this.gameArea.clientHeight || 500;
-    el.style.top = (Math.random() * (areaH - 180) + 120) + 'px';
-
-    // Posiciona fora da tela e promove pra GPU antes do primeiro frame
-    // pra evitar flicker quando o item entra.
-    el.style.position = 'absolute';
-    el.style.willChange = 'transform';
-    el.style.transform = 'translateX(-100px)';
-
-    el.onpointerdown = (e) => { e.preventDefault(); this.collect(el, type, e.clientX, e.clientY); };
-    this.gameArea.appendChild(el);
-    this.items.push({
-      el, type, x: -100, rotation: Math.random() * 360, rotSpeed: (Math.random() - 0.5) * 2,
-      speed: 2.5 + Math.random() * 3 + (this.score / 1000),
-      collected: false
-    });
-  }
-
-  updateItems(dt, now) {
-    const areaW = this.gameArea?.clientWidth || 900;
-
-    // A contaminação é a mesma para todos os peixes, então vai uma vez só na
-    // área de jogo e os peixes herdam a variável, em vez de uma escrita de
-    // estilo por peixe a cada frame.
-    this.gameArea?.style.setProperty('--plastic-mix', this.plasticFactor);
-
-    for (let i = this.items.length - 1; i >= 0; i--) {
-      const item = this.items[i];
-      if (item.collected) continue;
-
-      item.x += item.speed * (dt / 16.67);
-
-      if (item.type === 'fish') {
-        item.el.style.transform = `translate3d(${item.x}px, 0px, 0px)`;
-      } else {
-        item.rotation += item.rotSpeed * (dt / 16.67);
-        item.el.style.transform = `translate3d(${item.x}px, 0px, 0px) rotate(${item.rotation}deg)`;
-      }
-
-      // Item saiu da tela: peixe perdido (vida) ou plástico que escapou.
-      if (item.x > areaW - 110) {
-        if (item.type !== 'fish') { this.takeDamage(12); this.resetCombo(); }
-
-        // Esse dano pode ter zerado a vida, e aí o endGame() já esvaziou a
-        // lista de itens. Seguir daqui faria o laço ler um item que não existe
-        // mais, então sai agora e deixa o endGame terminar o serviço.
-        if (!this.gameActive) return;
-
-        // Esconde já e remove no próximo tick pra não recalcular layout dentro do loop.
-        const elToRemove = item.el;
-        elToRemove.style.display = 'none';
-        this.relogio.depois(() => {
-          if (elToRemove.parentNode) elToRemove.remove();
-        }, 0);
-
-        this.items.splice(i, 1);
-      }
-    }
-  }
-
-  collect(el, type, clickX, clickY) {
-    const idx = this.items.findIndex(it => it.el === el);
-    if (idx === -1) return;
-
-    const item = this.items[idx];
-    if (item.collected) return;
-
-    item.collected = true;
-    el.style.pointerEvents = 'none';
-
-    if (type === 'fish') {
-      this.takeDamage(20); this.resetCombo(); this.score = Math.max(0, this.score - 15);
-      this.showScorePop('-15', clickX, clickY, false); el.style.filter = 'brightness(3) saturate(0)';
-    } else {
-      this.combo++; this.multiplier = 1 + Math.floor(this.combo / 5) * 0.5;
-      const pts = Math.round(20 * this.multiplier); this.score += pts;
-      this.updateComboUI(); this.showScorePop(`+${pts}`, clickX, clickY, true);
-      el.style.transform = `translate(${item.x}px, 0px) scale(1.5) rotate(15deg)`;
-      el.style.opacity = '0';
-    }
-
-    if (this.scoreEl) this.scoreEl.textContent = this.score;
-
-    this.relogio.depois(() => {
-      const currentIdx = this.items.indexOf(item);
-      if (currentIdx !== -1) {
-        this.items.splice(currentIdx, 1);
-      }
-      if (el.parentNode) {
-        el.style.display = 'none'; // Prevenção extra
-        el.remove();
-      }
-    }, 200);
-  }
-
-  showScorePop(text, x, y, isPos) {
-    const pop = document.createElement('div'); pop.className = `thiago-7-score-pop ${isPos ? 'pop-plus' : 'pop-minus'}`;
-    pop.textContent = text; const rect = this.container.getBoundingClientRect();
-    pop.style.left = (x - rect.left) + 'px'; pop.style.top = (y - rect.top) + 'px';
-    this.container.appendChild(pop); this.relogio.depois(() => pop.remove(), 800);
-  }
-
-  updateComboUI() {
-    if (!this.comboEl) return;
-    if (this.combo >= 3) {
-      this.comboEl.style.display = 'block';
-      this.comboEl.textContent = `${this.combo} Combo (x${this.multiplier.toFixed(1)})`;
-      this.comboEl.classList.remove('bump');
-      requestAnimationFrame(() => {
-        if (this.comboEl) this.comboEl.classList.add('bump');
-      });
-    } else {
-      this.comboEl.style.display = 'none';
-    }
-  }
-
-  resetCombo() { this.combo = 0; this.multiplier = 1; this.updateComboUI(); }
-
-  takeDamage(amt) {
-    this.health = Math.max(0, this.health - amt);
-    if (this.healthEl) this.healthEl.style.width = this.health + '%';
-    if (this.health < 30 && this.healthBarEl) this.healthBarEl.classList.add('thiago-7-health-low');
-    if (this.damageFlashEl) { this.damageFlashEl.classList.add('active'); this.relogio.depois(() => this.damageFlashEl.classList.remove('active'), 100); }
-    if (this.health <= 0) this.endGame();
-  }
-
-  endGame() {
-    this.gameActive = false; this.items.forEach(it => it.el.remove()); this.items = [];
-    if (this.overlayEl) {
-      this.overlayEl.innerHTML = `<h2>${this.score >= 50 ? 'Missão Cumprida!' : 'Os corais sofreram!'}</h2><p>Pontos: <strong>${this.score}</strong></p><div class="thiago-7-actions"><button class="thiago-7-btn" id="t7-retry">Tentar Novamente</button><button class="thiago-7-btn thiago-7-btn--secondary" id="t7-finish">Finalizar</button></div>`;
-      this.overlayEl.style.display = 'flex';
-      this.overlayEl.querySelector('#t7-retry').onclick = () => { this.montar(); this.start(); };
-      this.overlayEl.querySelector('#t7-finish').onclick = () => this.onGameEnd({ success: this.score >= 50, finalScore: this.score });
-    }
-  }
-
-  // Pausa: o relógio da partida para, e com ele tudo o que estava agendado.
   pause() {
     if (this.pausado) return;
     this.pausado = true;
     this.relogio.pausar();
     cancelAnimationFrame(this.quadro);
+    this.quadro = null;
   }
 
   resume() {
     if (!this.pausado) return;
     this.pausado = false;
     this.relogio.retomar();
-    this.lastTime = this.relogio.agora();
-    if (this.gameActive) this.quadro = requestAnimationFrame(this.boundLoop);
+    this.ultimo = this.relogio.agora();
+    if (!this.encerrado && this.raiz?.dataset.estado === 'jogando') this.quadro = requestAnimationFrame(this.laco);
   }
 
-  // Chamado pelo shell quando o jogador sai no meio da partida.
   destroy() {
-    this.gameActive = false;
+    this.encerrado = true;
     cancelAnimationFrame(this.quadro);
+    this.quadro = null;
     this.relogio.limpar();
+    this.observador?.disconnect();
+    this.observador = null;
+    document.removeEventListener('keydown', this.aoTeclar);
+  }
+
+  /* ── Encaixe na tela ────────────────────────────────────────────── */
+
+  // Deitado, o fluxo corre da esquerda para os corais à direita. De pé, de
+  // cima para os corais embaixo, para aproveitar a altura da tela.
+  _medir() {
+    if (!this.area) return;
+    const w = this.area.clientWidth;
+    const h = this.area.clientHeight;
+    if (!w || !h) return;
+    const vertical = h > w * 1.05;
+    this.raiz.dataset.fluxo = vertical ? 'vertical' : 'horizontal';
+
+    const cw = this.campo.clientWidth;
+    const ch = this.campo.clientHeight;
+    const caminho = vertical ? ch : cw;
+    const travessa = vertical ? cw : ch;
+    const tam = Math.round(Math.max(48, Math.min(travessa / 4.2, caminho / 4.5, 104)));
+    const faixas = Math.max(2, Math.min(7, Math.floor(travessa / (tam * 1.15))));
+
+    this.geo = { vertical, cw, ch, caminho, travessa, tam, faixas };
+    this.campo.style.setProperty('--tam', `${tam}px`);
+    this.area.style.setProperty('--altura', `${h}px`);
+    for (const item of this.itens) this._posicionar(item);
+  }
+
+  // Coordenadas de um item na tela a partir do quanto ele já andou (p, de 0
+  // a 1) e da faixa (f, o centro dela em fração da largura do caminho).
+  _coordenadas(p, f) {
+    const { vertical, cw, ch, tam } = this.geo;
+    return vertical
+      ? { x: f * cw - tam / 2, y: p * (ch - tam) }
+      : { x: p * (cw - tam), y: f * ch - tam / 2 };
+  }
+
+  _posicionar(item) {
+    const { x, y } = this._coordenadas(item.p, item.f);
+    item.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    if (item.arte && !this.movimentoReduzido) item.arte.style.transform = `rotate(${item.giro.toFixed(1)}deg)`;
+  }
+
+  /* ── Laço ───────────────────────────────────────────────────────── */
+
+  _laco() {
+    if (this.encerrado || this.pausado) return;
+    const agora = this.relogio.agora();
+    const dt = Math.min(agora - this.ultimo, 100);
+    this.ultimo = agora;
+    this._passo(dt);
+    if (!this.encerrado) this.quadro = requestAnimationFrame(this.laco);
+  }
+
+  _passo(dt) {
+    this.tempo = Math.min(DURACAO_MS, this.tempo + dt);
+    const dificuldade = this.tempo / DURACAO_MS;
+
+    const segundos = Math.ceil((DURACAO_MS - this.tempo) / 1000);
+    if (segundos !== this.segundosNoHud) {
+      this.segundosNoHud = segundos;
+      this.hud.definir('tempo', `${segundos} s`);
+      this.hud.alerta('tempo', segundos <= 10);
+      this.raiz.dataset.tempo = String(segundos);
+    }
+
+    this.ateNascer -= dt;
+    // Se não há faixa livre, tenta de novo no próximo quadro.
+    if (this.ateNascer <= 0 && this._nascer()) {
+      this.ateNascer = misturar(INTERVALO_INICIO_MS, INTERVALO_FIM_MS, dificuldade) * (0.8 + Math.random() * 0.4);
+    }
+
+    const avanco = dt / misturar(TRAVESSIA_INICIO_MS, TRAVESSIA_FIM_MS, dificuldade);
+    // Todos andam na mesma velocidade, então ninguém alcança quem vai na frente.
+    for (const item of [...this.itens]) {
+      item.p += avanco;
+      item.giro += item.giroVel * dt;
+      if (item.p >= 1) {
+        this._chegou(item);
+        if (this.encerrado) return;
+      } else {
+        this._posicionar(item);
+      }
+    }
+
+    if (!this.movimentoReduzido) {
+      this.ateBolha -= dt;
+      if (this.ateBolha <= 0) { this._criarBolha(); this.ateBolha = 900 + Math.random() * 600; }
+    }
+
+    if (this.tempo >= DURACAO_MS) this._encerrar('tempo');
+  }
+
+  /* ── Itens ──────────────────────────────────────────────────────── */
+
+  _nascer() {
+    const { faixas, tam, travessa, caminho } = this.geo;
+    const livres = [];
+    for (let i = 0; i < faixas; i++) {
+      const f = (i + 0.5) / faixas;
+      const ocupada = this.itens.some((it) =>
+        Math.abs(it.f - f) * travessa < tam * 1.05 && it.p * (caminho - tam) < tam * 1.4);
+      if (!ocupada) livres.push(f);
+    }
+    if (!livres.length) return false;
+    const f = livres[Math.floor(Math.random() * livres.length)];
+
+    const peixe = Math.random() < CHANCE_PEIXE;
+    const def = peixe ? PEIXE : PLASTICOS[Math.floor(Math.random() * PLASTICOS.length)];
+    const id = this.proximoId++;
+
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.tabIndex = -1;
+    el.className = `m7-item m7-item--${def.id}`;
+    el.dataset.id = String(id);
+    el.dataset.tipo = peixe ? 'peixe' : 'plastico';
+    el.dataset.item = def.id;
+    el.dataset.estado = 'nadando';
+    el.setAttribute('aria-label', def.nome);
+
+    let arte = null;
+    if (peixe) {
+      const corpo = document.createElement('span');
+      const cor = CORES_DE_PEIXE[Math.floor(Math.random() * CORES_DE_PEIXE.length)];
+      corpo.className = `m7-peixe ${cor}`.trim();
+      el.append(corpo);
+    } else {
+      arte = document.createElement('img');
+      arte.className = 'm7-item__arte';
+      arte.src = sprite(def.sprite);
+      arte.alt = '';
+      arte.draggable = false;
+      el.append(arte);
+    }
+
+    const item = {
+      id, def, el, arte, f, p: 0,
+      peixe,
+      giro: Math.random() * 360,
+      giroVel: (Math.random() - 0.5) * 0.12,
+    };
+
+    // pointerdown recolhe na hora: com o item andando, o dedo pode já não
+    // estar em cima dele quando sobe. O click cobre Enter e Espaço.
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); this._recolher(item); });
+    el.addEventListener('click', () => this._recolher(item));
+    el.addEventListener('focus', () => { this.foco = id; this.raiz.dataset.foco = String(id); });
+    el.addEventListener('blur', () => {
+      if (this.foco === id) { this.foco = null; this.raiz.dataset.foco = ''; }
+    });
+
+    this.itens.push(item);
+    this._posicionar(item);
+    this.campo.append(el);
+    return true;
+  }
+
+  _tirar(item) {
+    const i = this.itens.indexOf(item);
+    if (i !== -1) this.itens.splice(i, 1);
+    item.fora = true;
+    // O item em foco vai sair: o foco fica no recife, e a próxima seta
+    // começa de novo pelo item mais perto dos corais.
+    if (document.activeElement === item.el) this.campo.focus({ preventScroll: true });
+  }
+
+  _recolher(item) {
+    if (this.encerrado || this.pausado || item.fora || this.raiz.dataset.estado !== 'jogando') return;
+    this._tirar(item);
+    const { x, y } = this._coordenadas(item.p, item.f);
+    const meio = this.geo.tam / 2;
+    item.el.dataset.estado = 'recolhido';
+
+    if (item.peixe) {
+      this.peixesTocados++;
+      this._quebrarCombo();
+      item.el.classList.add('m7-item--assustado');
+      this._aviso(`✗ Peixe! −${DANO_PEIXE}%`, x + meio, y, 'ruim');
+      this.hud.anunciar('Era um peixe! Os corais perderam saúde.');
+      this._sumir(item.el, 450);
+      this._ferir(DANO_PEIXE);
+      return;
+    }
+
+    this.recolhidos++;
+    this.combo++;
+    this.maiorCombo = Math.max(this.maiorCombo, this.combo);
+    this.multiplicador = Math.min(3, 1 + Math.floor(this.combo / 5) * 0.5);
+    const ganho = Math.round(PONTOS_PLASTICO * this.multiplicador);
+    this.pontos += ganho;
+    this.hud.definir('pontos', this.pontos);
+    this.hud.definir('combo', `×${this.multiplicador.toLocaleString('pt-BR')}`);
+    item.el.classList.add('m7-item--recolhido');
+    this._aviso(`+${ganho}`, x + meio, y, 'bom');
+    const nome = item.def.nome.charAt(0).toUpperCase() + item.def.nome.slice(1);
+    this.hud.anunciar(`${nome} ${item.def.artigo === 'A' ? 'recolhida' : 'recolhido'}. Mais ${ganho} pontos.`);
+    this._sumir(item.el, 250);
+  }
+
+  // Chegou aos corais: peixe segue viagem, plástico machuca o recife.
+  _chegou(item) {
+    this._tirar(item);
+    item.el.remove();
+    if (item.peixe) return;
+
+    this.chegaram++;
+    this._quebrarCombo();
+    const { x, y } = this._coordenadas(1, item.f);
+    this._aviso(`−${DANO_PLASTICO}%`, x + this.geo.tam / 2, y, 'ruim');
+    this.hud.anunciar(`${item.def.artigo} ${item.def.nome} chegou aos corais.`);
+    if (!this.movimentoReduzido) {
+      this.recife.classList.remove('m7-recife--ferido');
+      void this.recife.offsetWidth;
+      this.recife.classList.add('m7-recife--ferido');
+    }
+    this._ferir(DANO_PLASTICO);
+  }
+
+  _ferir(quanto) {
+    this.saude = Math.max(0, this.saude - quanto);
+    this._mostrarSaude();
+    if (!this.movimentoReduzido) {
+      this.dano.classList.add('m7-dano--ativo');
+      this.relogio.depois(() => this.dano?.classList.remove('m7-dano--ativo'), 150);
+    }
+    if (this.saude <= 0) this._encerrar('saude');
+  }
+
+  _mostrarSaude() {
+    const texto = `${this.saude}%`;
+    this.hud.definir('recife', texto);
+    this.hud.progresso(this.saude / 100);
+    this.hud.alerta('recife', this.saude <= 30);
+    this.rotuloSaude.textContent = texto;
+    this.raiz.dataset.saude = String(this.saude);
+    this.raiz.style.setProperty('--saude', String(this.saude / 100));
+  }
+
+  _quebrarCombo() {
+    this.combo = 0;
+    this.multiplicador = 1;
+    this.hud.definir('combo', '×1');
+  }
+
+  _sumir(el, ms) {
+    el.disabled = true;
+    if (this.movimentoReduzido) { el.remove(); return; }
+    this.relogio.depois(() => el.remove(), ms);
+  }
+
+  // Texto curto no lugar da ação: o resultado não depende só de cor.
+  _aviso(texto, x, y, tipo) {
+    const aviso = document.createElement('span');
+    aviso.className = `m7-aviso m7-aviso--${tipo}`;
+    aviso.setAttribute('aria-hidden', 'true');
+    aviso.textContent = texto;
+    const { cw, ch } = this.geo;
+    aviso.style.left = `${Math.min(Math.max(x, 40), cw - 40)}px`;
+    aviso.style.top = `${Math.min(Math.max(y, 8), ch - 32)}px`;
+    this.campo.append(aviso);
+    this.relogio.depois(() => aviso.remove(), 800);
+  }
+
+  /* ── Teclado ────────────────────────────────────────────────────── */
+
+  // As setas passam o foco pelos itens, do mais perto dos corais para o mais
+  // longe; Enter ou Espaço no item em foco recolhe (é um botão).
+  _tecla(e) {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (this.encerrado || this.pausado || this.raiz?.dataset.estado !== 'jogando') return;
+    const tecla = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const passo = { ArrowRight: 1, ArrowDown: 1, d: 1, ArrowLeft: -1, ArrowUp: -1, a: -1 }[tecla];
+    if (!passo) return;
+    e.preventDefault();
+    this._moverFoco(passo);
+  }
+
+  _moverFoco(passo) {
+    const fila = [...this.itens].sort((a, b) => b.p - a.p);
+    if (!fila.length) return;
+    const atual = fila.findIndex((it) => it.id === this.foco);
+    const proximo = atual === -1 ? 0 : (atual + passo + fila.length) % fila.length;
+    fila[proximo].el.focus({ preventScroll: true });
+  }
+
+  /* ── Enfeite ────────────────────────────────────────────────────── */
+
+  _criarNeve() {
+    for (let i = 0; i < 14; i++) {
+      const floco = document.createElement('span');
+      floco.className = 'm7-neve';
+      floco.style.left = `${Math.random() * 100}%`;
+      floco.style.top = `${-Math.random() * 30}%`;
+      floco.style.setProperty('--tx', `${(Math.random() - 0.5) * 160}px`);
+      floco.style.setProperty('--d', `${10 + Math.random() * 18}s`);
+      floco.style.animationDelay = `${-Math.random() * 20}s`;
+      this.decor.append(floco);
+    }
+  }
+
+  _criarBolha() {
+    const bolha = document.createElement('span');
+    bolha.className = 'm7-bolha';
+    const tamanho = 8 + Math.random() * 18;
+    const duracao = 4 + Math.random() * 5;
+    bolha.style.width = bolha.style.height = `${tamanho}px`;
+    bolha.style.left = `${Math.random() * 100}%`;
+    bolha.style.setProperty('--x', `${(Math.random() - 0.5) * 90}px`);
+    bolha.style.setProperty('--d', `${duracao}s`);
+    this.decor.append(bolha);
+    this.relogio.depois(() => bolha.remove(), duracao * 1000);
+  }
+
+  /* ── Fim de partida ─────────────────────────────────────────────── */
+
+  _encerrar(motivo) {
+    if (this.encerrado) return;
+    this.encerrado = true;
+    cancelAnimationFrame(this.quadro);
+    this.quadro = null;
+    this.relogio.limpar();
+    document.removeEventListener('keydown', this.aoTeclar);
+    this.raiz.dataset.estado = 'fim';
+    for (const item of this.itens) item.el.disabled = true;
+
+    const venceu = motivo === 'tempo' && this.saude > 0;
+    const perfeito = venceu && this.chegaram === 0 && this.peixesTocados === 0;
+    const segundos = Math.floor(this.tempo / 1000);
+    const numeros = [
+      ['Pontos', this.pontos],
+      ['Plástico recolhido', `${this.recolhidos} de ${this.recolhidos + this.chegaram}`],
+      ['Saúde dos corais', `${this.saude}%`],
+    ];
+    if (!venceu) numeros.push(['Tempo', `${segundos} de ${DURACAO_MS / 1000} s`]);
+
+    this.onGameEnd({
+      success: venceu,
+      finalScore: this.pontos,
+      perfect: perfeito,
+      resumo: {
+        titulo: perfeito ? 'Recife intacto!' : venceu ? 'Recife protegido!' : 'Os corais ficaram sem saúde.',
+        numeros,
+        consequencia: this._consequencia(),
+      },
+    });
+  }
+
+  // O que as escolhas desta partida significaram, em até duas frases.
+  _consequencia() {
+    const pecas = (n) => (n === 1 ? '1 peça de plástico' : `${n} peças de plástico`);
+    const passaram = this.chegaram === 0 ? 'nenhuma passou'
+      : this.chegaram === 1 ? '1 passou' : `${this.chegaram} passaram`;
+    let plastico;
+    if (this.recolhidos > 0) {
+      plastico = `Você recolheu ${pecas(this.recolhidos)} antes que ${this.recolhidos === 1 ? 'chegasse' : 'chegassem'} aos corais, e ${passaram}.`;
+    } else if (this.chegaram > 0) {
+      plastico = `Nenhum plástico foi recolhido: ${pecas(this.chegaram)} ${this.chegaram === 1 ? 'chegou' : 'chegaram'} aos corais.`;
+    } else {
+      plastico = 'Nenhum plástico chegou aos corais.';
+    }
+    const peixes = this.peixesTocados === 0
+      ? 'Os peixes passaram em paz.'
+      : this.peixesTocados === 1
+        ? 'Você tocou em 1 peixe, e isso também custou saúde aos corais.'
+        : `Você tocou em ${this.peixesTocados} peixes, e cada toque também custou saúde aos corais.`;
+    return `${plastico} ${peixes}`;
   }
 }

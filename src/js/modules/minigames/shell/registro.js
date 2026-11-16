@@ -139,9 +139,20 @@ export const JOGOS = Object.freeze({
     titulo: 'Grande Barreira de Coral',
     carregar: () => import('../thiago/modulo7.js'),
     classe: 'Modulo7',
-    resultadoProprio: true,
-    objetivo: 'Recolha o plástico que passa pelo recife sem tocar nos peixes.',
-    comoJogar: 'Toque só no plástico.',
+    palcoCheio: true,
+    orientacao: 'paisagem',
+    objetivo: 'Proteja o recife por 60 segundos: recolha o plástico e deixe os peixes passarem.',
+    comoJogar: 'Toque no plástico antes que ele chegue aos corais. No teclado, as setas escolhem o item, começando pelo mais perto dos corais, e Enter ou Espaço recolhe.',
+    demo: {
+      tipo: 'escolher',
+      opcoes: [{ emoji: '🐟' }, { sprite: 'waste-plastic-bag' }, { emoji: '🐠' }],
+      certa: 1
+    },
+    aprendizado: {
+      problema: 'O plástico que chega ao mar não desaparece: ele se quebra em pedaços cada vez menores, os microplásticos.',
+      saida: 'Usar menos plástico descartável e separar o que sobra é o que impede que ele chegue ao mar.',
+      ods: [14, 12]
+    },
     carregando: ['Mergulhando no recife…', 'Procurando o plástico…', 'Quase lá…']
   },
   thiago_2: {
