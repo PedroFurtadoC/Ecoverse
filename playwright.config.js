@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORTA = 4317;
+// E2E_PORTA troca a porta, para duas rodadas não disputarem a mesma.
+const PORTA = Number(process.env.E2E_PORTA) || 4317;
 const ENDERECO = `http://localhost:${PORTA}`;
 const VITE = 'vite --config tests/e2e/vite.config.js --mode e2e';
 
