@@ -61,9 +61,20 @@ export const JOGOS = Object.freeze({
     titulo: 'Mata Atlântica',
     carregar: () => import('../felipe/modulo3.js'),
     classe: 'Modulo3',
-    resultadoProprio: true,
-    objetivo: 'Tire os resíduos do rio sem pegar os animais.',
-    comoJogar: 'Leve a rede até o resíduo e toque para capturar.',
+    palcoCheio: true,
+    orientacao: 'paisagem',
+    objetivo: 'Tire os resíduos do rio antes que desçam a encosta, sem pegar os animais.',
+    comoJogar: 'Leve a rede até o resíduo e toque para capturar. No teclado, use as setas e a barra de espaço.',
+    demo: {
+      tipo: 'escolher',
+      opcoes: [{ sprite: 'waste-plastic-pet' }, { emoji: '🐟' }],
+      certa: 0
+    },
+    aprendizado: {
+      problema: 'O que é descartado na encosta desce com a chuva até a nascente e o rio.',
+      saida: 'Resíduo no coletor e encosta limpa protegem a água que chega à cidade.',
+      ods: [6, 15]
+    },
     carregando: ['Seguindo a nascente…', 'Preparando a rede…', 'Quase lá…']
   },
   felipe_2: {

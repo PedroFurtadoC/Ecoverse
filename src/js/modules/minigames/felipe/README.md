@@ -4,13 +4,23 @@
 
 ## Missão 3: Encostas da Mata Atlântica (`modulo3.js`)
 
-**Contexto:** a Mata Atlântica perdeu cerca de 88% da cobertura original (SOS Mata Atlântica) e abastece de água ~70% da população brasileira. Encostas urbanas com descarte irregular contaminam nascentes e contribuem para deslizamentos na temporada de chuva.
+**Contexto:** a Mata Atlântica perdeu cerca de 88% da cobertura original (SOS Mata Atlântica). O que é descartado na encosta desce com a chuva até a nascente e o rio.
 
-**Sprites disponíveis em `public/assets/sprites/` (recortes de origem em `design/sprites-recortados/`):**
-- `waste-plastic-pet`, `waste-cardboard`, `waste-glass-jar`, `waste-banana-peel`
-- `bin-paper`, `bin-plastic`, `bin-glass`, `bin-organic`, `bin-trash`
+**O jogo:** resíduos e animais descem o rio. O jogador leva a rede até o resíduo e lança; animal na rede tira 5 pontos e quebra o combo. Resíduo que passa desce a encosta e custa uma vida (são 5). A meta é fazer 60 pontos em 45 segundos. Sem vidas, a partida acaba na hora.
 
-Se precisar de algo que não existe (encosta, nascente, indicador de chuva etc.), me avisa.
+- **Ondas:** 10 s cada, com 3 s de respiro. O rio acelera e traz mais itens a cada onda.
+- **Chuva:** de vez em quando, por 9 s, desce um item a mais por segundo.
+- **Power-ups que boiam no rio:** rede gigante (8 s), câmera lenta (6 s), ímã (puxa todos os resíduos da tela) e tempo extra (mais 10 s no relógio).
+- **Saúde do rio:** sobe com cada resíduo tirado e cai com escape e animal na rede. A água fica mais barrenta quando ela cai.
+- **Deitado ou de pé:** deitado, o rio corre da direita para a esquerda; de pé, desce de cima para baixo. A velocidade conta em fração do rio, então o ritmo é o mesmo em qualquer tela.
+
+**Controles:** a rede segue o ponteiro e um toque ou clique lança a rede ali mesmo. No teclado, setas ou WASD movem a rede e espaço ou Enter lançam.
+
+**Estado na raiz (`.m3-jogo`), para testes:** `data-estado` (`pronto`, `jogando`, `intervalo`, `fim`), `data-onda`, `data-rede` e `data-raio` (posição e raio da rede), `data-residuos` e `data-animais` (posições em % do canvas, o resíduo mais perto de escapar primeiro). O jogador automático fica em `tests/e2e/apoio/partida-3.js`.
+
+**Sprites usados:** `waste-plastic-pet`, `waste-plastic-bag`, `waste-styrofoam`, `waste-metal-can`, `waste-glass-jar`, `waste-cardboard` e `waste-oil-can` (a lata de óleo vale 25 pontos). Os animais e os power-ups continuam em emoji.
+
+**Recorde:** `m3_best_score` e `m3_completed` no `localStorage`.
 
 ## Missão 4: Fogo e resíduos nas florestas de Bornéu (`modulo4.js`)
 

@@ -1,798 +1,907 @@
 // Missão 3: Encostas e nascentes da Mata Atlântica.
+//
+// Resíduos e animais descem o rio. O jogador leva a rede até o resíduo e
+// lança; animal na rede tira pontos. Resíduo que passa desce a encosta e
+// custa uma vida. A chuva traz mais resíduo, as ondas apertam o ritmo e os
+// power-ups que boiam no rio ajudam por alguns segundos.
+//
+// Contrato e exemplos: src/js/modules/minigames/README.md
+
 import {
   CanvasMinigame,
   PersistenceStore,
-  HUDController,
   ScoreSystem,
   ComboSystem,
   LivesSystem,
   ParticleSystem,
   GameTimer,
-  GameOverlay,
-  MissionSystem,
   PowerUpSystem,
   EcosystemMeter,
   EventScheduler,
   WaveSystem,
   emojiSprite,
 } from '../gamekit.js';
+import { criarHud } from '../shell/hud.js';
+import { sprite, imagens } from '../shell/sprites.js';
 import '../../../../css/components/minigame-felipe-3.css';
 
-/* ── Definições de ondas ────────────────────────── */
-// speedMult:   multiplicador da velocidade dos itens
-// extraSpawns: itens extras por ciclo de spawn (além do 1 base)
-const WAVE_DEFS = [
-  { speedMult: 0.80, extraSpawns: 0 },
-  { speedMult: 1.00, extraSpawns: 0 },
-  { speedMult: 1.25, extraSpawns: 1 },
-  { speedMult: 1.55, extraSpawns: 1 },
-  { speedMult: 1.90, extraSpawns: 2 },
+/* ── Regras da partida ──────────────────────────────────────────────────── */
+const TOTAL_SECONDS  = 45;
+const WIN_SCORE      = 60;
+const VIDAS          = 5;
+const PONTOS_RESIDUO = 10;
+const PONTOS_OLEO    = 25;
+const PERDA_ANIMAL   = 5;
+const TEMPO_EXTRA_S  = 10;
+// Intervalo mínimo entre dois lançamentos (quadros), para a rede não virar metralhadora.
+const RECARGA_REDE   = 12;
+// Segundos que um item leva para atravessar o rio na velocidade 1. Conta em
+// fração do rio, não em pixels: o ritmo é o mesmo no celular e no monitor.
+const TRAVESSIA_MIN  = 6.5;
+const TRAVESSIA_MAX  = 10;
+
+// Ondas de 10 s com 3 s de respiro. extra: itens a mais por segundo.
+const ONDAS = [
+  { velocidade: 0.80, extra: 0 },
+  { velocidade: 1.00, extra: 0 },
+  { velocidade: 1.20, extra: 1 },
+  { velocidade: 1.40, extra: 1 },
+  { velocidade: 1.65, extra: 2 },
 ];
 
-/* ── Definições de missões ──────────────────────── */
-const MISSION_DEFS = [
-  { id: 'consec5',  text: 'Capture 5 seguidos',    type: 'consecutive_catch', target: 5,    reward: { powerup: 'big_net'    } },
-  { id: 'catch10',  text: 'Capture 10 itens',      type: 'total_catch',       target: 10,   reward: { powerup: 'extra_time' } },
-  { id: 'combo3',   text: 'Alcance combo ×3',       type: 'reach_combo',       target: 3,    reward: { pts: 25               } },
-  { id: 'survive20',text: 'Sobreviva 20s inteiros', type: 'survive_frames',    target: 1200, reward: { pts: 40               } },
+const RESIDUOS = [
+  { src: 'waste-plastic-pet', nome: 'garrafa PET' },
+  { src: 'waste-plastic-bag', nome: 'sacola plástica' },
+  { src: 'waste-styrofoam',   nome: 'isopor' },
+  { src: 'waste-metal-can',   nome: 'lata' },
+  { src: 'waste-glass-jar',   nome: 'pote de vidro' },
+  { src: 'waste-cardboard',   nome: 'papelão' },
+];
+// Vale mais e brilha em laranja, como o barril do jogo original.
+const OLEO = { src: 'waste-oil-can', nome: 'lata de óleo' };
+
+const ANIMAIS = [
+  { emoji: '🐟', nome: 'peixe' },
+  { emoji: '🐸', nome: 'sapo' },
+  { emoji: '🦆', nome: 'pato' },
+  { emoji: '🦦', nome: 'lontra' },
+  { emoji: '🐊', nome: 'jacaré' },
 ];
 
-/* ── Definições de power-ups ────────────────────── */
-const POWERUP_DEFS = {
-  big_net:    { emoji: '🌀', label: 'Rede Gigante', frames: 480  },  // 8s
-  slow_mo:    { emoji: '🔵', label: 'Slow Motion',  frames: 360  },  // 6s
-  extra_time: { emoji: '⏰', label: 'Tempo Extra',  frames: 0    },  // instant
-  magnet:     { emoji: '🧲', label: 'Ímã',          frames: 0    },  // instant
+const BONUS = {
+  rede_gigante: { emoji: '🌀', nome: 'Rede gigante', quadros: 480 },
+  camera_lenta: { emoji: '🐢', nome: 'Câmera lenta', quadros: 360 },
+  tempo_extra:  { emoji: '⏰', nome: 'Tempo extra',  quadros: 0 },
+  ima:          { emoji: '🧲', nome: 'Ímã',          quadros: 0 },
 };
+
+export const MANIFESTO = {
+  essenciais: imagens([...RESIDUOS, OLEO].map((r) => r.src)),
+  opcionais: [{ tipo: 'fonte', familia: 'Outfit', peso: 700 }],
+};
+
+const FONTE = '"Outfit", system-ui, sans-serif';
+const TECLAS = {
+  ArrowLeft: [-1, 0], KeyA: [-1, 0],
+  ArrowRight: [1, 0], KeyD: [1, 0],
+  ArrowUp: [0, -1], KeyW: [0, -1],
+  ArrowDown: [0, 1], KeyS: [0, 1],
+};
+
+const limitar = (v, min, max) => Math.min(max, Math.max(min, v));
+const ehResiduo = (it) => it.tipo === 'residuo' || it.tipo === 'oleo';
 
 export class Modulo3 extends CanvasMinigame {
   constructor(containerElement, onGameEnd, options = {}) {
     super(containerElement, onGameEnd, options);
 
-    this.items            = [];
-    this.netRadius        = 36;
-    this.netPulse         = 0;
-    this.mouseX           = 0;
-    this.mouseY           = 0;
-    this.speedMultiplier  = WAVE_DEFS[0].speedMult;
-    this.legendarySpawned = false;
-    this.rainDrops        = [];
-    this.isRaining        = false;
-    this._waveBreak       = false;
+    this.itens        = [];
+    this.gotas        = [];
+    this.chovendo     = false;
+    this.intervalo    = false;
+    this.velocidade   = ONDAS[0].velocidade;
+    // A rede guarda a posição em fração do canvas: girar a tela não a perde.
+    this.rede         = { fx: 0.5, fy: 0.5 };
+    this.pulso        = 0;
+    this.recarga      = 0;
+    this.teclas       = new Set();
+    this.tempo        = 0;
+    this.quadro       = 0;
 
-    this._store          = new PersistenceStore('m3');
-    this._bgCache        = null;
-    this._bgCacheRaining = undefined;
-    this._bgCacheW       = 0;
+    this.capturados   = 0;
+    this.escapes      = 0;
+    this.animaisPegos = 0;
+
+    this.geo          = null;
+    this.fundo        = null;
+    this.fundoChave   = '';
+    this._store       = new PersistenceStore('m3');
   }
 
-  // Deixa a tela e os controles prontos, sem contar tempo. O shell chama
-  // antes de liberar o botão "Jogar".
+  _imagem(src) {
+    return this.recursos?.imagem(sprite(src)) ?? null;
+  }
+
+  /* ── Encaixe na tela ────────────────────────────────────────────────── */
+
+  // Deitado, o rio corre da direita para a esquerda, com mata em cima e
+  // embaixo. De pé, desce de cima para baixo, com mata dos lados.
+  _calcularGeometria() {
+    const { W, H } = this;
+    const deitado = W >= H * 1.05;
+    const menor = Math.min(W, H);
+    const margem = Math.round(deitado ? H * 0.12 : W * 0.09);
+    const rio = deitado
+      ? { x: 0, y: margem, w: W, h: H - margem * 2 }
+      : { x: margem, y: 0, w: W - margem * 2, h: H };
+    const item = Math.round(limitar(menor * 0.095, 42, 68));
+    this.geo = {
+      deitado,
+      margem,
+      rio,
+      item,
+      raio: Math.round(limitar(menor * 0.1, 30, 62)),
+      texto: Math.round(limitar(W * 0.022, 13, 20)),
+      folga: item * 0.6,
+      passoTeclado: Math.max(W, H) / 90,
+    };
+  }
+
+  aoRedimensionar() {
+    this._calcularGeometria();
+    this.fundo = null;
+    this._expor();
+  }
+
+  // Centro de um item na tela, a partir do quanto ele já desceu (u) e de
+  // onde está na largura do rio (v).
+  _posicao(it) {
+    const { deitado, rio, item, folga } = this.geo;
+    const tam = it.tamanho * item;
+    const balanco = this.movimentoReduzido || it.pego ? 0 : Math.sin(this.tempo * 2 + it.fase) * item * 0.08;
+    if (deitado) {
+      return {
+        x: this.W + tam / 2 - it.u * (this.W + tam),
+        y: rio.y + folga + it.v * (rio.h - folga * 2) + balanco,
+        tam,
+      };
+    }
+    return {
+      x: rio.x + folga + it.v * (rio.w - folga * 2) + balanco,
+      y: -tam / 2 + it.u * (this.H + tam),
+      tam,
+    };
+  }
+
+  _raioDaRede() {
+    return this.geo.raio * (this.bonus?.isActive('rede_gigante') ? 1.7 : 1);
+  }
+
+  /* ── Montagem ───────────────────────────────────────────────────────── */
+  // Deixa a tela, a rede e os controles prontos, sem contar tempo.
   montar() {
-    const bestScore = this._store.getInt('best_score', 0);
-
     this.container.innerHTML = `
-      <div class="m3-wrapper">
-        <div class="m3-hud">
-          <div class="m3-hud-item">Pontos: <strong id="m3-score">0</strong></div>
-          <div class="m3-hud-item">Combo: <span class="m3-combo" id="m3-combo">—</span></div>
-          <div class="m3-hud-item" id="m3-hearts">❤️❤️❤️❤️❤️</div>
-          <div class="m3-hud-item">🌊 Onda: <strong id="m3-wave">1</strong></div>
-          <div class="m3-hud-item">Tempo: <strong id="m3-timer">45</strong>s</div>
-          <div class="m3-hud-item" id="m3-best-wrap" style="${bestScore > 0 ? '' : 'display:none'}">🏆 <strong id="m3-best">${bestScore}</strong></div>
+      <div class="mg-jogo m3-jogo" data-estado="pronto">
+        <div class="mg-jogo__area m3-area">
+          <canvas class="m3-canvas" aria-hidden="true"></canvas>
         </div>
-        <div class="m3-mission-bar">
-          <span>🎯 <span id="m3-mission-text">—</span></span>
-          <div class="m3-mission-track"><div class="m3-mission-fill" id="m3-mission-fill" style="width:0%"></div></div>
-          <span id="m3-mission-prog">0</span>
-        </div>
-        <div class="m3-powerup-row" id="m3-powerup-row"></div>
-        <canvas id="m3-canvas"></canvas>
-        <p class="m3-tip">Mova a rede e <strong>clique</strong> para capturar resíduos · Cuidado com os animais · Power-ups caem no rio!</p>
-      </div>
-    `;
+      </div>`;
+    this.raiz = this.container.querySelector('.m3-jogo');
 
-    this._setupCanvas(this.container.querySelector('#m3-canvas'), 0.52);
-
-    this.hud = new HUDController(this.container, {
-      score:       '#m3-score',
-      combo:       '#m3-combo',
-      hearts:      '#m3-hearts',
-      wave:        '#m3-wave',
-      timer:       '#m3-timer',
-      best:        '#m3-best',
-      bestWrap:    '#m3-best-wrap',
-      missionText: '#m3-mission-text',
-      missionFill: '#m3-mission-fill',
-      missionProg: '#m3-mission-prog',
-      powerupRow:  '#m3-powerup-row',
+    const area = this.container.querySelector('.m3-area');
+    this.hud = criarHud(this.raiz, {
+      objetivo: `Faça ${WIN_SCORE} pontos antes de o tempo acabar`,
+      itens: [
+        { id: 'tempo', rotulo: 'Tempo', valor: `${TOTAL_SECONDS} s` },
+        { id: 'pontos', rotulo: 'Pontos', valor: '0' },
+        { id: 'combo', rotulo: 'Combo', valor: '×1' },
+      ],
+      vidas: VIDAS,
     });
+    this.raiz.insertBefore(this.hud.el, area);
 
-    // Sistemas
-    this.lives     = new LivesSystem(5, this.hud, 'hearts');
-    this.combo     = new ComboSystem(
+    this.lives = new LivesSystem(VIDAS);
+    this.combo = new ComboSystem(
       [{ min: 6, multiplier: 3 }, { min: 3, multiplier: 2 }, { min: 0, multiplier: 1 }],
       180,
     );
-    this.score     = new ScoreSystem(this._store, 'best_score', this.combo);
-    this.particles = new ParticleSystem();
-    this.timer     = this._own(new GameTimer(45, this.hud, 'timer'));
-    this.powerups  = new PowerUpSystem();
-    this.ecosystem = new EcosystemMeter(60);
-    this.missions  = new MissionSystem(MISSION_DEFS);
-
-    // Evento de chuva: 15–30s de intervalo, dura 9s
-    this.events = this._own(new EventScheduler([
-      { id: 'rain', minDelay: 15000, maxDelay: 30000, duration: 9000 },
+    this.score       = new ScoreSystem(this._store, 'best_score', this.combo);
+    this.parts       = new ParticleSystem();
+    this.bonus       = new PowerUpSystem();
+    this.ecossistema = new EcosystemMeter(60);
+    this.timer       = this._own(new GameTimer(TOTAL_SECONDS));
+    this.chuva       = this._own(new EventScheduler([
+      { id: 'chuva', minDelay: 15000, maxDelay: 30000, duration: 9000 },
     ]));
+    this.ondas       = this._own(new WaveSystem(ONDAS, { waveDuration: 10000, breakDuration: 3000 }));
+    this._ligarEventos();
 
-    // Ondas: 10s de ação + 3s de pausa
-    this.waves = this._own(new WaveSystem(WAVE_DEFS, { waveDuration: 10000, breakDuration: 3000 }));
+    this.canvas = this.container.querySelector('.m3-canvas');
+    this._encaixarCanvas(this.canvas);
+    this._ligarControles();
 
-    this._wireEvents();
-
-    // Input
-    this.canvas.addEventListener('mousemove', e => {
-      const rect = this.canvas.getBoundingClientRect();
-      this.mouseX = e.clientX - rect.left;
-      this.mouseY = e.clientY - rect.top;
-    });
-    this.canvas.addEventListener('click', () => this.castNet());
-    this.canvas.addEventListener('touchmove', e => {
-      e.preventDefault();
-      const rect = this.canvas.getBoundingClientRect();
-      this.mouseX = e.touches[0].clientX - rect.left;
-      this.mouseY = e.touches[0].clientY - rect.top;
-    }, { passive: false });
-    this.canvas.addEventListener('touchend', e => {
-      e.preventDefault();
-      this.castNet();
-    }, { passive: false });
-
-    this.hud.setVisible('bestWrap', this.score.bestScore > 0);
-    this.hud.setText('best', this.score.bestScore);
-
-    this.draw();
     this._montado = true;
+    this.draw();
   }
 
   start() {
     if (!this._montado) this.montar();
     this.gameActive = true;
+    this.raiz.dataset.estado = 'jogando';
     this.timer.start();
-    this.missions.start();
-    this.events.start();
-    this.waves.start();
-    this.startSpawning();
+    this.chuva.start();
+    this.ondas.start();
+    for (let i = 0; i < 3; i++) this._setTimeout(() => this._soltarItem(), i * 500);
+    this._setInterval(() => {
+      if (this.intervalo) return;
+      const quantos = 1 + (this.ondas.currentDef?.extra ?? 0) + (this.chovendo ? 1 : 0);
+      for (let i = 0; i < quantos; i++) this._soltarItem();
+    }, 1000);
+    this._agendarBonus();
+    this.hud.anunciar('Valendo! Tire os resíduos do rio.');
     this.gameLoop();
   }
 
-  _wireEvents() {
-    this.score.on('changed', (val) => this.hud.setText('score', val));
+  pause() {
+    super.pause();
+    // Tecla solta enquanto a pausa estava na tela não chega aqui.
+    this.teclas.clear();
+  }
 
-    this.combo.on('increment', () => {
-      this._syncComboHUD();
-      this.missions.notifyCombo(this.combo.combo);
+  _ligarEventos() {
+    this.score.on('changed', (pontos) => {
+      this.hud.definir('pontos', pontos);
+      this.hud.progresso(pontos / WIN_SCORE);
     });
-    this.combo.on('broken', () => this._syncComboHUD());
+    this.lives.on('changed', (vidas) => this.hud.vidas(vidas));
+    this.combo.on('increment', () => this.hud.definir('combo', `×${this.combo.getMultiplier()}`));
+    this.combo.on('broken', () => this.hud.definir('combo', '×1'));
+    this.bonus.on('expired', (id) => this.hud.anunciar(`${BONUS[id].nome} acabou.`));
 
-    this.timer.on('expired', () => this.endGame());
-
-    this.waves.on('waveStart', (num, def) => {
-      this.speedMultiplier = def.speedMult;
-      this._waveBreak = false;
-      this.hud.setText('wave', num);
-      this.particles.spawnFloat(this.canvas.width / 2, 50,
-        `🌊 Onda ${num}!`, '#4dd0e1', 18);
+    this.timer.on('tick', (resto) => {
+      this.hud.definir('tempo', `${resto} s`);
+      this.hud.alerta('tempo', resto <= 10);
     });
-    this.waves.on('breakStart', (num) => {
-      this._waveBreak = true;
-      this.particles.spawnFloat(this.canvas.width / 2, 50,
-        `✅ Onda ${num} superada! Prepare-se…`, '#7df0c8', 15);
-    });
+    this.timer.on('expired', () => this._encerrar());
 
-    this.powerups.on('activated', () => this._syncPowerupHUD());
-    this.powerups.on('expired',   () => this._syncPowerupHUD());
-
-    this.missions.on('new', (m) => {
-      this.hud.setText('missionText', m.text);
-      this.hud.setStyle('missionFill', 'width', '0%');
-      this.hud.setText('missionProg', `0/${m.target}`);
-    });
-    this.missions.on('progress', (_m, cur, target) => {
-      const pct = Math.min(100, Math.round((cur / target) * 100));
-      this.hud.setStyle('missionFill', 'width', `${pct}%`);
-      this.hud.setText('missionProg', `${cur}/${target}`);
-    });
-    this.missions.on('completed', (m) => this._applyMissionReward(m));
-
-    this.events.on('start', (id) => {
-      if (id === 'rain') {
-        this.isRaining = true;
-        this.particles.spawnFloat(this.canvas.width / 2, 40, '🌧️ Chuva! Mais poluição!', '#a0d8ef', 15);
+    this.ondas.on('waveStart', (num, def) => {
+      this.velocidade = def.velocidade;
+      this.intervalo = false;
+      if (this.gameActive) this.raiz.dataset.estado = 'jogando';
+      this.raiz.dataset.onda = String(num);
+      if (num > 1) {
+        this._aviso(`Onda ${num}: o rio ficou mais rápido!`, '#4dd0e1');
+        this.hud.anunciar(`Onda ${num}. O rio ficou mais rápido.`);
       }
     });
-    this.events.on('end', (id) => {
-      if (id === 'rain') {
-        this.isRaining = false;
-        this.rainDrops = [];
-      }
+    this.ondas.on('breakStart', () => {
+      this.intervalo = true;
+      this.raiz.dataset.estado = 'intervalo';
+    });
+
+    this.chuva.on('start', () => {
+      this.chovendo = true;
+      this._aviso('Chuva: desce mais resíduo da encosta!', '#a0d8ef');
+      this.hud.anunciar('Começou a chover. Desce mais resíduo da encosta.');
+    });
+    this.chuva.on('end', () => {
+      this.chovendo = false;
+      this.gotas = [];
     });
   }
 
-  /* ── Recompensa de missão ─────────────────── */
-  _applyMissionReward(mission) {
-    const r = mission.reward;
-    this.particles.spawnFloat(this.canvas.width / 2, 55, `🎯 Missão: ${mission.text}!`, '#ffd600', 14);
+  /* ── Controles ──────────────────────────────────────────────────────── */
 
-    if (r.pts)     { this.score.add(r.pts); }
-    if (r.powerup) { this._activatePowerup(r.powerup); }
+  _ligarControles() {
+    // A rede segue o ponteiro; um toque ou clique lança a rede ali mesmo,
+    // sem precisar arrastar antes.
+    const mirar = (e) => {
+      const { x, y } = this._canvasCoords(e);
+      this.rede.fx = limitar(x / this.W, 0, 1);
+      this.rede.fy = limitar(y / this.H, 0, 1);
+    };
+    this.canvas.addEventListener('pointermove', (e) => {
+      mirar(e);
+      if (!this.gameActive && !this.pausado) this.draw();
+    });
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      mirar(e);
+      this._lancar();
+    });
+
+    this._listen(window, 'keydown', (e) => {
+      if (!this.gameActive || this.pausado || e.ctrlKey || e.altKey || e.metaKey) return;
+      // Espaço e Enter num botão da barra são do botão, não da rede.
+      if (e.target instanceof Element && e.target.closest('button, input, select, textarea, a')) return;
+      if (TECLAS[e.code]) {
+        e.preventDefault();
+        this.teclas.add(e.code);
+      } else if (e.code === 'Space' || e.key === 'Enter') {
+        e.preventDefault();
+        if (!e.repeat) this._lancar();
+      }
+    });
+    this._listen(window, 'keyup', (e) => this.teclas.delete(e.code));
+    this._listen(window, 'blur', () => this.teclas.clear());
   }
 
-  _activatePowerup(id) {
-    const def = POWERUP_DEFS[id];
-    if (!def) return;
-
-    if (id === 'magnet') {
-      // Ímã: captura instantânea de todos os resíduos na tela
-      let caught = 0;
-      for (const item of this.items) {
-        if (item.caught || item.fadeOut) continue;
-        if (item.type === 'trash' || item.type === 'special') {
-          item.caught = item.fadeOut = true;
-          this.combo.increment();
-          const pts = this.score.add(item.type === 'special' ? 25 : 10, true);
-          this.particles.spawnRadial(item.x, item.y, '#ffd600', 8, 2, 4, 4, 7);
-          this.particles.spawnFloat(item.x, item.y, `+${pts}`, '#ffd600', 14);
-          this.ecosystem.gain(3);
-          caught++;
-        }
-      }
-      this.particles.spawnFloat(this.canvas.width / 2, 60,
-        `🧲 Ímã! ${caught} itens coletados`, '#ffd600', 15);
-    } else if (id === 'extra_time') {
-      // Acrescenta 10s ao timer
-      this.timer.timeLeft = Math.min(this.timer.totalSeconds, this.timer.timeLeft + 10);
-      this.hud.setText('timer', this.timer.timeLeft);
-      this.particles.spawnFloat(this.canvas.width / 2, 60, '⏰ +10 segundos!', '#7df0c8', 15);
-    } else if (def.frames > 0) {
-      this.powerups.activate(id, def.frames);
-      this.particles.spawnFloat(this.canvas.width / 2, 60,
-        `${def.emoji} ${def.label} ativado!`, '#a78bfa', 15);
+  _moverPeloTeclado() {
+    if (!this.teclas.size) return;
+    let dx = 0;
+    let dy = 0;
+    for (const code of this.teclas) {
+      dx += TECLAS[code][0];
+      dy += TECLAS[code][1];
     }
-    this._syncPowerupHUD();
+    if (!dx && !dy) return;
+    const passo = this.geo.passoTeclado / Math.hypot(dx, dy);
+    this.rede.fx = limitar(this.rede.fx + (dx * passo) / this.W, 0, 1);
+    this.rede.fy = limitar(this.rede.fy + (dy * passo) / this.H, 0, 1);
   }
 
-  _syncPowerupHUD() {
-    const ids = this.powerups.getActiveIds();
-    const row = this.container.querySelector('#m3-powerup-row');
-    if (!row) return;
-    if (ids.length === 0) { row.textContent = ''; return; }
-    row.innerHTML = ids.map(id => {
-      const def = POWERUP_DEFS[id];
-      const secs = Math.ceil(this.powerups.remaining(id) / 60);
-      return `<span style="background:rgba(167,139,250,0.25);padding:1px 8px;border-radius:10px;">${def.emoji} ${def.label} ${secs}s</span>`;
-    }).join('');
-  }
+  /* ── Itens no rio ───────────────────────────────────────────────────── */
 
-  /* ── Spawning ─────────────────────────────── */
-  startSpawning() {
-    for (let i = 0; i < 4; i++) this._setTimeout(() => this.spawnItem(), i * 450);
-    this._setInterval(() => {
-      if (this._waveBreak) return;  // pausa entre ondas: sem spawn
-      const def    = this.waves.currentDef;
-      const extras = (def?.extraSpawns ?? 0) + (this.isRaining ? 1 : 0);
-      for (let i = 0; i <= extras; i++) this.spawnItem();
-    }, 1000);
-
-    // Legendary: uma vez, entre 8s–35s
-    this._setTimeout(() => this.spawnLegendary(), (8 + Math.random() * 27) * 1000);
-
-    // Power-ups: surgem a cada 18–28s
-    this._setTimeout(() => this._schedulePowerupSpawn(), (18 + Math.random() * 10) * 1000);
-  }
-
-  _schedulePowerupSpawn() {
+  _soltarItem() {
     if (!this.gameActive) return;
-    this.spawnPowerup();
-    this._setTimeout(() => this._schedulePowerupSpawn(), (18 + Math.random() * 10) * 1000);
+    const sorte = Math.random();
+    if (sorte < 0.10) this._novoItem('oleo', OLEO, 1.15);
+    else if (sorte < 0.65) this._novoItem('residuo', RESIDUOS[Math.floor(Math.random() * RESIDUOS.length)], 1);
+    else this._novoItem('animal', ANIMAIS[Math.floor(Math.random() * ANIMAIS.length)], 1);
   }
 
-  spawnPowerup() {
-    if (!this.gameActive) return;
-    const h    = this.canvas.height;
-    const keys = Object.keys(POWERUP_DEFS);
-    const id   = keys[Math.floor(Math.random() * keys.length)];
-    const def  = POWERUP_DEFS[id];
-    this.items.push({
-      x: this.canvas.width + 40,
-      y: 25 + Math.random() * (h - 50),
-      emoji: def.emoji,
-      type: 'powerup',
-      powerupId: id,
-      speed: 2.5 + Math.random() * 1.5,
-      size: 30,
-      bobPhase: Math.random() * Math.PI * 2,
-      alpha: 1,
-      caught: false,
-      fadeOut: false,
+  _novoItem(tipo, def, tamanho, travessia = TRAVESSIA_MIN + Math.random() * (TRAVESSIA_MAX - TRAVESSIA_MIN)) {
+    this.itens.push({
+      tipo,
+      def,
+      tamanho,
+      u: 0,
+      v: 0.05 + Math.random() * 0.9,
+      passo: 1 / (travessia * 60),
+      fase: Math.random() * Math.PI * 2,
+      pego: false,
+      solto: false,
+      alfa: 1,
     });
   }
 
-  spawnLegendary() {
-    if (!this.gameActive || this.legendarySpawned) return;
-    this.legendarySpawned = true;
-    const h = this.canvas.height;
-    this.items.push({
-      x: this.canvas.width + 40,
-      y: 25 + Math.random() * (h - 50),
-      emoji: '☄️',
-      type: 'legendary',
-      speed: 9 + Math.random() * 3,
-      size: 32,
-      bobPhase: Math.random() * Math.PI * 2,
-      alpha: 1,
-      caught: false,
-      fadeOut: false,
-    });
+  _agendarBonus() {
+    this._setTimeout(() => {
+      if (!this.gameActive) return;
+      const ids = Object.keys(BONUS);
+      const id = ids[Math.floor(Math.random() * ids.length)];
+      this._novoItem('bonus', { id, ...BONUS[id] }, 1, 5 + Math.random() * 2);
+      this._agendarBonus();
+    }, 18000 + Math.random() * 10000);
   }
 
-  spawnItem() {
-    if (!this.gameActive) return;
-    const h    = this.canvas.height;
-    const roll = Math.random();
-    let type, emoji;
+  /* ── Rede ───────────────────────────────────────────────────────────── */
 
-    if (roll < 0.10) {
-      type = 'special'; emoji = '🛢️';
-    } else if (roll < 0.65) {
-      type  = 'trash';
-      const trashTypes = ['🍶', '🥤', '🛍️', '🥫', '👟', '🧴'];
-      emoji = trashTypes[Math.floor(Math.random() * trashTypes.length)];
+  _lancar() {
+    if (!this.gameActive || this.pausado || this.recarga > 0) return;
+    this.recarga = RECARGA_REDE;
+    this.pulso = 1;
+
+    const rx = this.rede.fx * this.W;
+    const ry = this.rede.fy * this.H;
+    const raio = this._raioDaRede();
+    for (const it of this.itens) {
+      if (it.pego) continue;
+      const p = this._posicao(it);
+      if (Math.hypot(p.x - rx, p.y - ry) > raio + p.tam * 0.25) continue;
+      this._pegar(it, p);
+    }
+    this._expor();
+  }
+
+  _pegar(it, p) {
+    it.pego = true;
+    const { texto } = this.geo;
+
+    if (it.tipo === 'bonus') {
+      this._ativarBonus(it.def.id);
+      if (!this.movimentoReduzido) this.parts.spawnRadial(p.x, p.y, '#a78bfa', 10, 2, 5, 3, 6);
+      return;
+    }
+
+    if (it.tipo === 'animal') {
+      // Não era para pegar: o bicho sai da rede e segue o rio, mas fica
+      // apagado para não ser pego de novo.
+      it.solto = true;
+      this.animaisPegos++;
+      this.combo.breakCombo();
+      this.score.subtract(PERDA_ANIMAL);
+      this.ecossistema.lose(8);
+      this.parts.spawnFloat(p.x, p.y - p.tam * 0.6, `✗ Era um ${it.def.nome}! −${PERDA_ANIMAL}`, '#ff8a80', texto);
+      this.hud.anunciar(`Era um ${it.def.nome}. Menos ${PERDA_ANIMAL} pontos.`);
+      return;
+    }
+
+    this.combo.increment();
+    const oleo = it.tipo === 'oleo';
+    const pontos = this.score.add(oleo ? PONTOS_OLEO : PONTOS_RESIDUO, true);
+    this.capturados++;
+    this.ecossistema.gain(oleo ? 6 : 4);
+    const cor = oleo ? '#ffb74d' : '#7df0c8';
+    if (!this.movimentoReduzido) this.parts.spawnRadial(p.x, p.y, cor, 8, 2, 4, 3, 6);
+    this.parts.spawnFloat(p.x, p.y - p.tam * 0.6, `✓ +${pontos}`, cor, texto + 2);
+    this.hud.anunciar(`Pegou: ${it.def.nome}. Mais ${pontos} pontos.`);
+  }
+
+  _ativarBonus(id) {
+    const def = BONUS[id];
+    const alto = this.H * 0.35;
+    if (id === 'ima') {
+      let pegos = 0;
+      for (const it of this.itens) {
+        if (it.pego || !ehResiduo(it)) continue;
+        const p = this._posicao(it);
+        if (p.x < 0 || p.x > this.W || p.y < 0 || p.y > this.H) continue;
+        this._pegar(it, p);
+        pegos++;
+      }
+      const frase = pegos === 1 ? 'puxou 1 resíduo' : `puxou ${pegos} resíduos`;
+      this._aviso(`🧲 O ímã ${frase}!`, '#ffd600', alto);
+      this.hud.anunciar(`O ímã ${frase}.`);
+    } else if (id === 'tempo_extra') {
+      this.timer.timeLeft += TEMPO_EXTRA_S;
+      this.hud.definir('tempo', `${this.timer.timeLeft} s`);
+      this.hud.alerta('tempo', this.timer.timeLeft <= 10);
+      this._aviso(`⏰ Mais ${TEMPO_EXTRA_S} segundos no relógio!`, '#7df0c8', alto);
+      this.hud.anunciar(`Tempo extra: mais ${TEMPO_EXTRA_S} segundos.`);
     } else {
-      type  = 'wild';
-      const wildTypes = ['🐟', '🐸', '🦆', '🦦', '🐊'];
-      emoji = wildTypes[Math.floor(Math.random() * wildTypes.length)];
-    }
-
-    this.items.push({
-      x: this.canvas.width + 40,
-      y: 25 + Math.random() * (h - 50),
-      emoji, type,
-      speed: 1.4 + Math.random() * 1.6,
-      size: type === 'special' ? 36 : 26 + Math.random() * 10,
-      bobPhase: Math.random() * Math.PI * 2,
-      alpha: 1,
-      caught: false,
-      fadeOut: false,
-    });
-  }
-
-  /* ── Net / interação ──────────────────────── */
-  castNet() {
-    if (!this.gameActive) return;
-    this.netPulse = 1;
-
-    // Raio efetivo leva big_net em conta
-    const r = this.netRadius * (this.powerups.isActive('big_net') ? 2 : 1);
-
-    for (const item of this.items) {
-      if (item.caught || item.fadeOut) continue;
-      if (CanvasMinigame.distance(item.x, item.y, this.mouseX, this.mouseY) >= r) continue;
-
-      item.caught = item.fadeOut = true;
-
-      if (item.type === 'powerup') {
-        this._activatePowerup(item.powerupId);
-        this.particles.spawnRadial(item.x, item.y, '#a78bfa', 10, 2, 5, 3, 6);
-
-      } else if (item.type === 'legendary') {
-        this.combo.increment();
-        const pts = this.score.add(100, true);
-        this.particles.spawnRadial(item.x, item.y, '#fff',    8, 2, 4, 4, 7);
-        this.particles.spawnRadial(item.x, item.y, '#a78bfa', 8, 2, 4, 4, 7);
-        this.particles.spawnFloat(item.x, item.y, `+${pts} ☄️ LENDÁRIO!`, '#a78bfa', 16);
-        this.ecosystem.gain(10);
-        this.missions.notifyCatch(true);
-
-      } else if (item.type === 'special') {
-        this.combo.increment();
-        const pts = this.score.add(25, true);
-        this.particles.spawnRadial(item.x, item.y, '#ff9800', 8, 2, 4, 4, 7);
-        this.particles.spawnFloat(item.x, item.y, `+${pts} 🛢️`, '#ff9800', 16);
-        this.ecosystem.gain(5);
-        this.missions.notifyCatch(true);
-
-      } else if (item.type === 'trash') {
-        this.combo.increment();
-        const pts = this.score.add(10, true);
-        this.particles.spawnRadial(item.x, item.y, '#7df0c8', 8, 2, 4, 4, 7);
-        this.particles.spawnFloat(item.x, item.y, `+${pts}`, '#7df0c8', 16);
-        this.ecosystem.gain(5);
-        this.missions.notifyCatch(true);
-
-      } else {
-        // Animal selvagem
-        const prevCombo = this.combo.combo;
-        this.combo.breakCombo();
-        this.score.subtract(5);
-        this.ecosystem.lose(8);
-        this.particles.spawnRadial(item.x, item.y, '#ff6b6b', 8, 2, 4, 4, 7);
-        this.particles.spawnFloat(item.x, item.y,
-          prevCombo > 1 ? `−5 💔 combo perdido!` : '−5', '#ff6b6b', 16);
-        this.missions.notifyCatch(false);
-      }
+      this.bonus.activate(id, def.quadros);
+      const segundos = Math.round(def.quadros / 60);
+      this._aviso(`${def.emoji} ${def.nome} por ${segundos} s!`, '#c4b5fd', alto);
+      this.hud.anunciar(`${def.nome} por ${segundos} segundos.`);
     }
   }
 
-  /* ── Game loop ────────────────────────────── */
+  _aviso(texto, cor, y = this.H * 0.3) {
+    this.parts.spawnFloat(this.W / 2, y, texto, cor, Math.round(this.geo.texto * 1.1), -0.6);
+  }
+
+  /* ── Update ─────────────────────────────────────────────────────────── */
   update() {
-    const t = Date.now() / 1000;
-
+    this.tempo += 1 / 60;
+    this.quadro++;
     this.combo.tick();
-    this.powerups.tick();
-    this.missions.tick();
+    this.bonus.tick();
+    this.parts.update();
+    if (this.recarga > 0) this.recarga--;
+    if (this.pulso > 0) this.pulso = Math.max(0, this.pulso - 0.06);
+    this._moverPeloTeclado();
 
-    // Gotas de chuva
-    if (this.isRaining) {
-      const w = this.canvas.width, h = this.canvas.height;
+    if (this.chovendo && !this.movimentoReduzido) {
       if (Math.random() < 0.4) {
-        this.rainDrops.push({
-          x: Math.random() * w,
-          y: -10,
-          len: 12 + Math.random() * 18,
-          speed: 9 + Math.random() * 6,
-        });
+        this.gotas.push({ x: Math.random(), y: -0.05, len: 12 + Math.random() * 18, vel: 0.02 + Math.random() * 0.012 });
       }
-      for (const d of this.rainDrops) d.y += d.speed;
-      this.rainDrops = this.rainDrops.filter(d => d.y < h + 20);
+      for (const g of this.gotas) g.y += g.vel;
+      this.gotas = this.gotas.filter((g) => g.y < 1.05);
     }
 
-    const waveMult  = this._waveBreak ? 0.5 : this.speedMultiplier;
-    const speedMult = this.powerups.isActive('slow_mo') ? waveMult * 0.4 : waveMult;
+    const ritmo = (this.intervalo ? 0.5 : this.velocidade) * (this.bonus.isActive('camera_lenta') ? 0.4 : 1);
+    const restantes = [];
+    const escaparam = [];
+    for (const it of this.itens) {
+      if (it.pego && !it.solto) {
+        it.alfa -= 0.09;
+        if (it.alfa > 0) restantes.push(it);
+        continue;
+      }
+      it.u += it.passo * ritmo;
+      if (it.u < 1) restantes.push(it);
+      else if (ehResiduo(it)) escaparam.push(it);
+    }
+    this.itens = restantes;
 
-    for (const item of this.items) {
-      if (item.fadeOut) {
-        item.alpha -= 0.09;
+    // Cada escape custa uma vida; a última encerra na hora, e os escapes
+    // seguintes do mesmo quadro já não contam.
+    for (const it of escaparam) {
+      if (!this.gameActive) return;
+      this._escapou(it);
+    }
+    if (this.gameActive && (escaparam.length || this.quadro % 5 === 0)) this._expor();
+  }
+
+  _escapou(it) {
+    this.escapes++;
+    this.combo.breakCombo();
+    this.ecossistema.lose(6);
+    const { deitado, texto } = this.geo;
+    const p = this._posicao({ ...it, u: 1 });
+    const x = deitado ? texto * 7 : limitar(p.x, texto * 7, this.W - texto * 7);
+    const y = deitado ? limitar(p.y, texto * 2, this.H - texto * 2) : this.H - texto * 3;
+    this.parts.spawnFloat(x, y, '✗ Desceu a encosta!', '#ffb74d', texto);
+    this.lives.lose();
+    const vidas = this.lives.lives;
+    this.hud.anunciar(vidas > 0
+      ? `Um resíduo desceu a encosta. ${vidas === 1 ? 'Resta 1 vida' : `Restam ${vidas} vidas`}.`
+      : 'Um resíduo desceu a encosta. As vidas acabaram.');
+    // Sem vidas, a derrota é na hora: o tempo não pode decidir depois.
+    if (this.lives.isDepleted()) this._encerrar();
+  }
+
+  // Estado legível de fora do canvas, para testes e ferramentas: onde está
+  // a rede (e o raio dela) e onde estão os resíduos e os animais visíveis,
+  // em % do canvas, com o resíduo mais perto de escapar primeiro.
+  _expor() {
+    if (!this.raiz || !this.geo) return;
+    const pct = (p) => `${((p.x / this.W) * 100).toFixed(1)},${((p.y / this.H) * 100).toFixed(1)}`;
+    const visiveis = this.itens
+      .filter((it) => !it.pego)
+      .map((it) => ({ it, p: this._posicao(it) }))
+      .filter(({ p }) => p.x >= 0 && p.x <= this.W && p.y >= 0 && p.y <= this.H)
+      .sort((a, b) => b.it.u - a.it.u);
+    const d = this.raiz.dataset;
+    d.residuos = visiveis.filter(({ it }) => ehResiduo(it)).map(({ p }) => pct(p)).join(' ');
+    d.animais = visiveis.filter(({ it }) => it.tipo === 'animal').map(({ p }) => pct(p)).join(' ');
+    d.rede = pct({ x: this.rede.fx * this.W, y: this.rede.fy * this.H });
+    d.raio = String(Math.round(this._raioDaRede()));
+  }
+
+  /* ── Desenho ────────────────────────────────────────────────────────── */
+
+  // Mata e rio só mudam com a chuva, com a saúde do rio e com o tamanho da
+  // tela: são desenhados uma vez e guardados.
+  _desenharFundo(ctx) {
+    const { W, H } = this;
+    const { deitado, margem, rio, texto } = this.geo;
+    const saude = Math.round(this.ecossistema.fraction * 4);
+    const chave = `${W}x${H}:${this._dpr}:${this.chovendo}:${saude}`;
+
+    if (!this.fundo || this.fundoChave !== chave) {
+      const tela = document.createElement('canvas');
+      tela.width = Math.round(W * this._dpr);
+      tela.height = Math.round(H * this._dpr);
+      const c = tela.getContext('2d');
+      c.scale(this._dpr, this._dpr);
+
+      c.fillStyle = '#1a6b3c';
+      c.fillRect(0, 0, W, H);
+
+      // Rio saudável é azul; quanto mais resíduo passa, mais barrenta a água.
+      const limpo = this.chovendo ? ['#1a5080', '#0d2a60'] : ['#1b6fa0', '#1040a0'];
+      const turvo = ['#5b6b4a', '#3d4a2e'];
+      const t = (1 - saude / 4) * 0.7;
+      const agua = deitado
+        ? c.createLinearGradient(0, rio.y, 0, rio.y + rio.h)
+        : c.createLinearGradient(rio.x, 0, rio.x + rio.w, 0);
+      agua.addColorStop(0, misturar(limpo[0], turvo[0], t));
+      agua.addColorStop(1, misturar(limpo[1], turvo[1], t));
+      c.fillStyle = agua;
+      c.fillRect(rio.x, rio.y, rio.w, rio.h);
+
+      // Margens com mata
+      c.fillStyle = '#14532d';
+      if (deitado) {
+        c.fillRect(0, 0, W, margem);
+        c.fillRect(0, H - margem, W, margem);
       } else {
-        item.x -= item.speed * speedMult;
-        item.y += Math.sin(t * 2 + item.bobPhase) * 0.35;
+        c.fillRect(0, 0, margem, H);
+        c.fillRect(W - margem, 0, margem, H);
+      }
+      c.fillStyle = '#0f4023';
+      const copa = Math.max(10, margem * 0.45);
+      const comprimento = deitado ? W : H;
+      for (let s = copa * 0.6; s < comprimento + copa; s += copa * 2.2) {
+        c.beginPath();
+        if (deitado) {
+          c.moveTo(s, margem); c.lineTo(s - copa, 0); c.lineTo(s + copa, 0); c.closePath();
+          c.moveTo(s, H - margem); c.lineTo(s - copa, H); c.lineTo(s + copa, H); c.closePath();
+        } else {
+          c.moveTo(margem, s); c.lineTo(0, s - copa); c.lineTo(0, s + copa); c.closePath();
+          c.moveTo(W - margem, s); c.lineTo(W, s - copa); c.lineTo(W, s + copa); c.closePath();
+        }
+        c.fill();
+      }
+
+      // Saída do rio: é por ali que o resíduo desce a encosta.
+      const faixa = (deitado ? W : H) * 0.12;
+      const sombra = deitado
+        ? c.createLinearGradient(faixa, 0, 0, 0)
+        : c.createLinearGradient(0, H - faixa, 0, H);
+      sombra.addColorStop(0, 'rgba(60, 30, 0, 0)');
+      sombra.addColorStop(1, 'rgba(60, 30, 0, 0.55)');
+      c.fillStyle = sombra;
+      if (deitado) c.fillRect(0, rio.y, faixa, rio.h);
+      else c.fillRect(rio.x, H - faixa, rio.w, faixa);
+
+      c.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      c.font = `600 ${Math.max(12, texto - 2)}px ${FONTE}`;
+      c.textBaseline = 'middle';
+      if (deitado) {
+        c.textAlign = 'left';
+        c.fillText('← encosta abaixo', 8, H - margem / 2);
+      } else {
+        c.textAlign = 'center';
+        c.fillText('↓ encosta abaixo', W / 2, H - texto);
+      }
+
+      this.fundo = tela;
+      this.fundoChave = chave;
+    }
+    ctx.drawImage(this.fundo, 0, 0, W, H);
+
+    // Ondinhas na direção da correnteza
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(rio.x, rio.y, rio.w, rio.h);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = 1.5;
+    const fase = this.movimentoReduzido ? 0 : this.tempo * 1.8;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      if (deitado) {
+        const y = rio.y + (rio.h / 4) * (i + 0.5);
+        for (let x = 0; x <= W; x += 12) {
+          const sy = y + Math.sin(x * 0.025 + fase + i * 0.9) * 3;
+          if (x === 0) ctx.moveTo(x, sy); else ctx.lineTo(x, sy);
+        }
+      } else {
+        const x = rio.x + (rio.w / 4) * (i + 0.5);
+        for (let y = 0; y <= H; y += 12) {
+          const sx = x + Math.sin(y * 0.025 - fase + i * 0.9) * 3;
+          if (y === 0) ctx.moveTo(sx, y); else ctx.lineTo(sx, y);
+        }
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _desenharChuva(ctx) {
+    if (!this.chovendo) return;
+    ctx.save();
+    if (this.movimentoReduzido) {
+      ctx.fillStyle = 'rgba(160, 216, 239, 0.08)';
+      ctx.fillRect(0, 0, this.W, this.H);
+    } else {
+      ctx.globalAlpha = 0.45;
+      ctx.strokeStyle = '#a0d8ef';
+      ctx.lineWidth = 1;
+      for (const g of this.gotas) {
+        const x = g.x * this.W;
+        const y = g.y * this.H;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - 2, y + g.len);
+        ctx.stroke();
       }
     }
+    ctx.restore();
+  }
 
-    this.items = this.items.filter(item => {
-      if (item.alpha <= 0) return false;
-      if (!item.fadeOut && item.x < -50) {
-        if (item.type === 'trash' || item.type === 'special') {
-          this.score.subtract(2);
-          this.combo.breakCombo();
-          this.ecosystem.lose(3);
-          this.missions.notifyCatch(false);
-          const dead = this.lives.lose();
-          if (dead) { this.endGame(true); return false; }
+  _desenharItens(ctx) {
+    for (const it of this.itens) {
+      const p = this._posicao(it);
+      const lado = p.tam;
+      ctx.save();
+      ctx.globalAlpha = it.solto ? 0.45 : it.alfa;
+
+      if (it.tipo === 'oleo' || it.tipo === 'bonus') {
+        const cor = it.tipo === 'oleo' ? '#ff9800' : '#a78bfa';
+        const brilho = this.movimentoReduzido ? 0.25 : 0.22 + Math.sin(this.tempo * 4) * 0.08;
+        ctx.save();
+        ctx.globalAlpha *= brilho;
+        ctx.fillStyle = cor;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, lado * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        if (it.tipo === 'bonus') {
+          ctx.strokeStyle = cor;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, lado * 0.72, 0, Math.PI * 2);
+          ctx.stroke();
         }
-        return false;
       }
-      return true;
-    });
 
-    this.particles.update();
-    if (this.netPulse > 0) this.netPulse -= 0.06;
+      if (ehResiduo(it)) {
+        const img = this._imagem(it.def.src);
+        if (img) ctx.drawImage(img, p.x - lado / 2, p.y - lado / 2, lado, lado);
+      } else {
+        const glifo = emojiSprite(it.def.emoji, lado * 0.8);
+        ctx.drawImage(glifo, p.x - glifo.width / 2, p.y - glifo.height / 2);
+      }
+      ctx.restore();
+    }
+  }
+
+  _desenharRede(ctx) {
+    const x = this.rede.fx * this.W;
+    const y = this.rede.fy * this.H;
+    const pulso = this.movimentoReduzido ? 0 : this.pulso;
+    const raio = this._raioDaRede() + pulso * 10;
+    const mult = this.combo.getMultiplier();
+    const cor = this.bonus.isActive('rede_gigante') ? '#c4b5fd'
+      : mult >= 3 ? '#ff8a50' : mult >= 2 ? '#ffd600' : '#d4f04a';
+
+    ctx.save();
+    // O lançamento acende a rede; o tamanho só pulsa para quem não pediu
+    // menos movimento.
+    if (this.pulso > 0) {
+      ctx.globalAlpha = 0.3 * this.pulso;
+      ctx.fillStyle = cor;
+      ctx.beginPath();
+      ctx.arc(x, y, raio, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Contorno escuro por baixo: a rede aparece sobre água clara e escura.
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(x, y, raio, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = cor;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 4; i++) {
+      const a = (Math.PI / 4) * i;
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * raio, y + Math.sin(a) * raio);
+      ctx.lineTo(x - Math.cos(a) * raio, y - Math.sin(a) * raio);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(x, y, raio * 0.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = cor;
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tempo que falta para o combo cair
+    if (this.combo.isActive() && this.combo.comboTimer > 0) {
+      ctx.globalAlpha = 0.6;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(x, y, raio + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * this.combo.getTimerProgress());
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Saúde do rio no alto e, logo abaixo, os power-ups ativos.
+  _desenharPainel(ctx) {
+    const { texto } = this.geo;
+    const fonte = Math.max(12, texto - 2);
+    const largura = limitar(this.W * 0.36, 160, 260);
+    const altura = fonte + 8;
+    const x = (this.W - largura) / 2;
+    const y = 6;
+    const e = this.ecossistema;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.beginPath();
+    ctx.roundRect(x, y, largura, altura, altura / 2);
+    ctx.fill();
+    ctx.fillStyle = e.color;
+    ctx.globalAlpha = 0.8;
+    ctx.beginPath();
+    ctx.roundRect(x, y, Math.max(altura, largura * e.fraction), altura, altura / 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+    ctx.shadowBlur = 3;
+    ctx.font = `700 ${fonte}px ${FONTE}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`Saúde do rio ${Math.round(e.health)}%`, this.W / 2, y + altura / 2 + 1);
+
+    this.bonus.getActiveIds().forEach((id, i) => {
+      const def = BONUS[id];
+      const segundos = Math.ceil(this.bonus.remaining(id) / 60);
+      ctx.fillText(`${def.emoji} ${def.nome}: ${segundos} s`, this.W / 2, y + altura * (i + 1.6));
+    });
+    ctx.restore();
+  }
+
+  _desenharIntervalo(ctx) {
+    if (!this.intervalo || !this.gameActive) return;
+    const { rio, texto } = this.geo;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    ctx.fillRect(rio.x, rio.y, rio.w, rio.h);
+    ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+    ctx.shadowBlur = 5;
+    ctx.font = `800 ${Math.round(texto * 1.3)}px ${FONTE}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // No alto do rio, longe de onde a rede costuma estar.
+    const y = this.geo.deitado ? rio.y + rio.h * 0.2 : this.H * 0.22;
+    ctx.fillText(`Próxima onda em ${this.ondas.breakSecondsLeft} s`, this.W / 2, y);
+    ctx.restore();
   }
 
   draw() {
+    if (!this.geo) return;
     const ctx = this.ctx;
-    const w   = this.canvas.width;
-    const h   = this.canvas.height;
-    const t   = Date.now() / 1000;
-
-    const bankH = h * 0.12;
-
-    // ── Background cacheado (gradiente + margens + árvores) ────────────
-    // Recria apenas quando o estado de chuva muda ou o canvas muda de tamanho
-    if (this._bgCacheRaining !== this.isRaining || this._bgCacheW !== w) {
-      const oc  = new OffscreenCanvas(w, h);
-      const oc2 = oc.getContext('2d');
-
-      const grad = oc2.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0,    '#1a6b3c');
-      grad.addColorStop(0.12, '#1a6b3c');
-      grad.addColorStop(0.12, this.isRaining ? '#1a5080' : '#1b6fa0');
-      grad.addColorStop(0.88, this.isRaining ? '#0d2a60' : '#1040a0');
-      grad.addColorStop(0.88, '#1a6b3c');
-      grad.addColorStop(1,    '#1a6b3c');
-      oc2.fillStyle = grad;
-      oc2.fillRect(0, 0, w, h);
-
-      // Margens
-      oc2.fillStyle = '#14532d';
-      oc2.fillRect(0, 0, w, bankH);
-      oc2.fillRect(0, h - bankH, w, bankH);
-
-      // Árvores
-      oc2.fillStyle = '#0f4023';
-      for (const tx of [0.04,0.12,0.21,0.32,0.43,0.54,0.65,0.76,0.87,0.95]) {
-        const px = tx * w;
-        oc2.beginPath(); oc2.moveTo(px, bankH); oc2.lineTo(px-14,0); oc2.lineTo(px+14,0); oc2.closePath(); oc2.fill();
-        oc2.beginPath(); oc2.moveTo(px, h-bankH); oc2.lineTo(px-14,h); oc2.lineTo(px+14,h); oc2.closePath(); oc2.fill();
-      }
-
-      this._bgCache        = oc;
-      this._bgCacheRaining = this.isRaining;
-      this._bgCacheW       = w;
-    }
-    ctx.drawImage(this._bgCache, 0, 0);
-
-    // ── Shimmer da água (reduzido: 4 ondas, passo=12 → 7× menos lineTo) ──
-    ctx.save();
-    ctx.beginPath(); ctx.rect(0, bankH, w, h - bankH * 2); ctx.clip();
-    ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 1.5;
-    for (let i = 0; i < 4; i++) {
-      const yw = bankH + ((h - bankH * 2) / 4) * i + 10;
-      ctx.beginPath();
-      ctx.moveTo(0, yw + Math.sin(t * 1.8 + i * 0.9) * 3);
-      for (let x = 12; x <= w; x += 12) {
-        ctx.lineTo(x, yw + Math.sin(x * 0.025 + t * 1.8 + i * 0.9) * 3);
-      }
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Gotas de chuva
-    if (this.isRaining && this.rainDrops.length > 0) {
-      ctx.save();
-      ctx.globalAlpha = 0.45;
-      ctx.strokeStyle = '#a0d8ef';
-      ctx.lineWidth   = 1;
-      for (const d of this.rainDrops) {
-        ctx.beginPath();
-        ctx.moveTo(d.x, d.y);
-        ctx.lineTo(d.x - 2, d.y + d.len);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    // Hard-mode label, desenhado abaixo da barra do ecossistema (bankH + 4 + 14 + 6)
-    if (this.combo.combo >= 3) {
-      const mult  = this.combo.getMultiplier();
-      const label = mult >= 3 ? '🔥 MODO DIFÍCIL' : '⚡ MODO DIFÍCIL';
-      ctx.save();
-      ctx.globalAlpha  = 0.85;
-      ctx.fillStyle    = mult >= 3 ? '#ff6b35' : '#ffd600';
-      ctx.font         = `bold ${Math.round(w * 0.022)}px sans-serif`;
-      ctx.textAlign    = 'center';
-      ctx.textBaseline = 'top';
-      ctx.fillText(label, w / 2, bankH + 24);
-      ctx.restore();
-    }
-
-    // Itens
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const hardMode     = this.combo.combo >= 3;
-    const bigNetActive = this.powerups.isActive('big_net');
-    for (const item of this.items) {
-      const baseAlpha = item.type === 'legendary' ? 0.15
-        : item.type === 'powerup' ? 1
-        : hardMode ? 0.35 : 1;
-      const drawAlpha = item.fadeOut ? item.alpha : baseAlpha;
-
-      // Brilho sem shadowBlur, anel de alpha simples (GPU-friendly)
-      if ((item.type === 'special' || item.type === 'powerup') && drawAlpha > 0) {
-        const glowColor  = item.type === 'special' ? '#ff9800' : '#a78bfa';
-        const glowAlpha  = (0.22 + Math.sin(t * (item.type === 'special' ? 4 : 5)) * 0.08) * drawAlpha;
-        const glowRadius = item.size * 0.75;
-        ctx.save();
-        ctx.globalAlpha = glowAlpha;
-        ctx.fillStyle   = glowColor;
-        ctx.beginPath();
-        ctx.arc(Math.round(item.x), Math.round(item.y), glowRadius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      ctx.save();
-      ctx.globalAlpha = drawAlpha;
-      const sp3 = emojiSprite(item.emoji, item.size);
-      ctx.drawImage(sp3, Math.round(item.x - sp3.width / 2), Math.round(item.y - sp3.height / 2));
-      ctx.restore();
-    }
-
-    // Partículas + textos flutuantes
-    this.particles.draw(ctx);
-
-    // Barra de ecossistema (sobre a água)
-    const barW = w * 0.30;
-    const barH = 14;
-    this.ecosystem.draw(ctx, w / 2 - barW / 2, bankH + 4, barW, barH, '🌿');
-
-    // Power-up slow-mo: tint azul suave
-    if (this.powerups.isActive('slow_mo')) {
-      ctx.save();
-      ctx.globalAlpha = 0.10;
-      ctx.fillStyle   = '#4dd0e1';
-      ctx.fillRect(0, bankH, w, h - bankH * 2);
-      ctx.restore();
-    }
-
-    // Cursor (rede)
-    const nx = this.mouseX, ny = this.mouseY;
-    const effectiveR = this.netRadius * (bigNetActive ? 2 : 1);
-    const pulse      = Math.max(0, this.netPulse);
-    const netR       = effectiveR + pulse * 10;
-    const netAlpha   = 0.55 + pulse * 0.45;
-    const mult       = this.combo.getMultiplier();
-    const netColor   = bigNetActive ? '#a78bfa'
-      : mult >= 3 ? '#ff6b35' : mult >= 2 ? '#ffd600' : '#d4f04a';
-
-    ctx.save();
-    ctx.globalAlpha = netAlpha;
-    ctx.strokeStyle = netColor; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(nx, ny, netR, 0, Math.PI * 2); ctx.stroke();
-
-    ctx.strokeStyle = `${netColor}55`; ctx.lineWidth = 1;
-    for (let i = 0; i < 5; i++) {
-      const a = (Math.PI / 5) * i;
-      ctx.beginPath();
-      ctx.moveTo(nx + Math.cos(a) * netR, ny + Math.sin(a) * netR);
-      ctx.lineTo(nx - Math.cos(a) * netR, ny - Math.sin(a) * netR);
-      ctx.stroke();
-    }
-    for (let rr = netR * 0.33; rr < netR; rr += netR * 0.33) {
-      ctx.beginPath(); ctx.arc(nx, ny, rr, 0, Math.PI * 2); ctx.stroke();
-    }
-    ctx.fillStyle = netColor; ctx.globalAlpha = netAlpha;
-    ctx.beginPath(); ctx.arc(nx, ny, 3, 0, Math.PI * 2); ctx.fill();
-
-    if (this.combo.isActive() && this.combo.comboTimer > 0) {
-      const progress = this.combo.getTimerProgress();
-      ctx.globalAlpha = 0.35 * progress;
-      ctx.strokeStyle = netColor; ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(nx, ny, netR + 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Pausa entre ondas
-    if (this._waveBreak) {
-      const secs = this.waves.breakSecondsLeft;
-      const prog = this.waves.breakProgress;
-      ctx.save();
-      ctx.globalAlpha = 0.45;
-      ctx.fillStyle   = '#000';
-      ctx.fillRect(0, bankH, w, h - bankH * 2);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle   = '#7df0c8';
-      ctx.font        = `bold ${Math.round(w * 0.040)}px sans-serif`;
-      ctx.textAlign   = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(`Próxima onda em ${secs}s…`, w / 2, h / 2 - 14);
-      const bw = w * 0.45, bh = 7;
-      const bx = (w - bw) / 2, by = h / 2 + 8;
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 4); ctx.fill();
-      ctx.fillStyle = '#7df0c8';
-      ctx.beginPath(); ctx.roundRect(bx, by, bw * prog, bh, 4); ctx.fill();
-      ctx.restore();
-    }
-
-    // Aviso de velocidade alta
-    if (this.speedMultiplier > 1.8) {
-      ctx.save();
-      ctx.globalAlpha = (this.speedMultiplier - 1.8) * 0.4;
-      ctx.fillStyle   = '#ff4444';
-      ctx.fillRect(0, 0, w, 4);
-      ctx.fillRect(0, h - 4, w, 4);
-      ctx.restore();
-    }
+    ctx.clearRect(0, 0, this.W, this.H);
+    this._desenharFundo(ctx);
+    this._desenharItens(ctx);
+    this._desenharChuva(ctx);
+    this.parts.draw(ctx);
+    this._desenharIntervalo(ctx);
+    this._desenharRede(ctx);
+    this._desenharPainel(ctx);
   }
 
-  /* ── HUD helpers ──────────────────────────── */
-  _syncComboHUD() {
-    if (this.combo.isActive()) {
-      const mult = this.combo.getMultiplier();
-      this.hud.setText('combo', `x${this.combo.combo} (×${mult})`);
-      this.hud.setStyle('combo', 'color', mult >= 3 ? '#ff6b35' : mult >= 2 ? '#ffd600' : '#7df0c8');
-      this.hud.flashClass('combo', 'bump', 150);
-    } else {
-      this.hud.setText('combo', '—');
-      this.hud.setStyle('combo', 'color', '#ffd600');
-    }
-  }
+  /* ── Fim de partida ─────────────────────────────────────────────────── */
 
-  /* ── End / restart ────────────────────────── */
-  endGame(lostByHearts = false) {
+  endGame() { this._encerrar(); }
+
+  _encerrar() {
+    // Dois resíduos escapando no mesmo quadro, ou o tempo acabando junto
+    // com a última vida, chegam aqui duas vezes: só a primeira vale.
+    if (!this.gameActive) return;
     this.gameActive = false;
     this.timer.stop();
-    this.events.stop();
-    this.waves.stop();
+    this.chuva.stop();
+    this.ondas.stop();
     this._clearAllTimers();
     this.stopLoop();
+    this.teclas.clear();
+    this.intervalo = false;
+    this.raiz.dataset.estado = 'fim';
+    this.draw();
 
-    // Bônus de ecossistema no score final
-    const ecoBonus = Math.round(this.ecosystem.health * 0.5);
-    if (ecoBonus > 0) this.score.add(ecoBonus);
+    const pontos   = this.score.score;
+    const semVidas = this.lives.isDepleted();
+    const venceu   = !semVidas && pontos >= WIN_SCORE;
+    const recorde  = this.score.saveRecord() && pontos > 0;
+    if (venceu) this._store.setBool('completed', true);
 
-    const success     = !lostByHearts && this.score.score >= 60;
-    const isNewRecord = this.score.saveRecord();
-    if (success) this._store.setBool('completed', true);
-
-    this._dimCanvas(0.72);
-
-    const wrapper = this.container.querySelector('.m3-wrapper');
-    const overlay = GameOverlay.show(wrapper, {
-      title:      lostByHearts ? '💀 Você Perdeu!' : success ? '🌿 Rio Limpo!' : '😔 O rio ainda está poluído...',
-      titleColor: success ? '#7df0c8' : '#ff6b6b',
-      rows: [
-        GameOverlay.scoreRow(this.score.score),
-        GameOverlay.comboRow(this.combo.maxCombo),
-        { html: `<div style="color:#e0f4ff;font-size:0.9rem;">🌿 Ecossistema: <strong style="color:${this.ecosystem.color}">${Math.round(this.ecosystem.health)}%</strong>${ecoBonus > 0 ? ` (+${ecoBonus} bônus)` : ''}</div>` },
+    this.finishGame(venceu, pontos, {
+      titulo: venceu ? 'Rio limpo!' : semVidas ? 'As vidas acabaram.' : `Faltaram ${WIN_SCORE - pontos} pontos.`,
+      numeros: [
+        ['Pontos', pontos],
+        ['Resíduos tirados', this.capturados],
+        ['Desceram a encosta', this.escapes],
+        ['Animais na rede', this.animaisPegos],
       ],
-      badges: [
-        GameOverlay.recordBadge(isNewRecord && this.score.score > 0),
-        GameOverlay.prevRecordBadge(this.score.bestScore, isNewRecord),
-      ],
-      buttons: [
-        ...(this._store.getBool('completed') || this.isReplay || lostByHearts ? [
-          GameOverlay.replayButton(
-            'm3-btn-replay',
-            lostByHearts ? '🔁 Tentar Novamente' : '🔄 Jogar Novamente',
-            () => { GameOverlay.dismiss(overlay); this.restartGame(); },
-          ),
-        ] : []),
-        GameOverlay.continueButton(
-          'm3-btn-continue',
-          success,
-          () => {
-            GameOverlay.dismiss(overlay);
-            this.finishGame(success, this.score.score);
-          },
-        ),
-      ],
-      footer: !success && !this._store.getBool('completed')
-        ? 'Complete a missão para desbloquear o modo livre' : '',
+      consequencia: this._consequencia(),
+      recorde,
     });
   }
 
-  restartGame() {
-    this.events.stop();
-    this.waves.reset();
-    this._clearAllTimers();
-    this.timer.stop();
-    this.stopLoop();
-
-    this.items            = [];
-    this.rainDrops        = [];
-    this.isRaining        = false;
-    this.netPulse         = 0;
-    this.speedMultiplier  = WAVE_DEFS[0].speedMult;
-    this._waveBreak       = false;
-    this.legendarySpawned = false;
-    this.isReplay         = true;
-    this._bgCacheRaining  = undefined; // invalida cache do fundo
-
-    this.score.reset();
-    this.combo.reset();
-    this.lives.reset();
-    this.particles.clear();
-    this.powerups.clear();
-    this.ecosystem.reset(60);
-    this.timer.reset();
-    this.missions.reset();
-
-    this.hud.setText('score', 0);
-    this.hud.setText('wave', 1);
-    this._syncComboHUD();
-    this._syncPowerupHUD();
-    this.hud.setVisible('bestWrap', this.score.bestScore > 0);
-    this.hud.setText('best', this.score.bestScore);
-
-    this.gameActive = true;
-    this.timer.start();
-    this.missions.start();
-    this.events.start();
-    this.waves.start();
-    this.startSpawning();
-    this.gameLoop();
+  // O que as escolhas desta partida significaram, em uma ou duas frases.
+  _consequencia() {
+    const frases = [];
+    if (this.capturados > 0) {
+      frases.push(this.capturados === 1
+        ? 'Você tirou 1 resíduo do rio antes que ele descesse a encosta.'
+        : `Você tirou ${this.capturados} resíduos do rio antes que eles descessem a encosta.`);
+    } else {
+      frases.push('Nenhum resíduo saiu do rio nesta partida.');
+    }
+    if (this.escapes > 0) {
+      frases.push(this.escapes === 1 ? '1 escapou rio abaixo.' : `${this.escapes} escaparam rio abaixo.`);
+    }
+    if (this.animaisPegos > 0) {
+      frases.push(this.animaisPegos === 1
+        ? '1 animal foi parar na rede: da próxima vez, mire só no resíduo.'
+        : `${this.animaisPegos} animais foram parar na rede: da próxima vez, mire só no resíduo.`);
+    }
+    return frases.join(' ');
   }
+}
+
+// Mistura duas cores #rrggbb; t vai de 0 (só a primeira) a 1 (só a segunda).
+function misturar(a, b, t) {
+  const canais = (cor) => [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16));
+  const [x, y] = [canais(a), canais(b)];
+  return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(',')})`;
 }
