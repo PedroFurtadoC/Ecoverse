@@ -159,9 +159,20 @@ export const JOGOS = Object.freeze({
     titulo: 'Cordilheira dos Andes',
     carregar: () => import('../thiago/modulo8.js'),
     classe: 'Modulo8',
-    resultadoProprio: true,
-    objetivo: 'Leve cada resíduo ao coletor certo antes que ele se acumule na neve.',
-    comoJogar: 'Arraste o resíduo até o coletor da cor dele.',
+    palcoCheio: true,
+    orientacao: 'paisagem',
+    objetivo: 'Separe o que os turistas deixam na trilha e mantenha a montanha limpa por 60 segundos.',
+    comoJogar: 'Toque no resíduo e depois no coletor, ou arraste até ele. No teclado, as setas escolhem o resíduo e as teclas 1, 2 e 3 mandam para o coletor.',
+    demo: {
+      tipo: 'arrastar',
+      item: { sprite: 'waste-metal-can' },
+      alvo: { sprite: 'bin-metal' }
+    },
+    aprendizado: {
+      problema: 'Resíduo deixado na trilha fica na montanha até alguém descer com ele.',
+      saida: 'Quem sobe desce com o que levou e separa no coletor certo: plástico no vermelho, metal no amarelo e orgânico no marrom.',
+      ods: [15, 12]
+    },
     carregando: ['Subindo a trilha…', 'Posicionando os coletores…', 'Quase lá…']
   },
   egg_triagem: {

@@ -15,12 +15,12 @@ As classes usam o prefixo `.m7-`, porque o CSS da missão 8 redeclara classes `.
 
 O peixe e os corais são desenhados em CSS.
 
-## Missão 8: Trilhas e mineração nos Andes (`modulo8.js`)
+## Missão 8: Resíduos na trilha dos Andes (`modulo8.js`)
 
-**Contexto:** trilhas de altitude (Inca, Huayna Picchu) acumulam toneladas de resíduo turístico por temporada. Mineração na cordilheira deixa rejeitos que contaminam nascentes, incluindo as cabeceiras do rio Amazonas.
+**Como funciona:** turistas sobem a trilha em ziguezague e deixam resíduos pelo caminho. O jogador leva cada um ao coletor certo: plástico (vermelho), metal (amarelo) ou orgânico (marrom). Resíduo parado no chão suja a montanha aos poucos; coletor errado suja de uma vez e o resíduo volta para o chão, para ser corrigido. Vence quem chega aos 60 segundos com a montanha viva. Sem nenhum coletor errado, é partida perfeita.
 
-**Sprites disponíveis em `public/assets/sprites/` (recortes de origem em `design/sprites-recortados/`):**
-- `waste-plastic-pet`, `waste-metal-can`, `waste-banana-peel`, `waste-blister`, `waste-glass-jar`
-- `bin-paper`, `bin-plastic`, `bin-glass`, `bin-trash`
+**Controles:** tocar no resíduo e depois no coletor, arrastar o resíduo até o coletor, ou, no teclado, setas (ou A e D) para escolher e 1, 2 e 3 para mandar. Sem resíduo escolhido, o coletor e as teclas agem sobre o que está há mais tempo no chão.
 
-Mecânica, narrativa e dificuldade ficam a seu critério. Se quiser brainstorm, me chama.
+**Para o leitor de tela e os testes:** a raiz `.m8-jogo` expõe `data-estado`, `data-tempo`, `data-saude`, `data-no-chao`, `data-escolhido` e `data-alvo` (o sprite do resíduo sobre o qual as teclas vão agir). Cada resíduo é um botão com `data-id`, `data-residuo` e `data-estado`. O tempo aparece no item `tempo` do HUD-base.
+
+**Sprites usados:** `waste-plastic-bag`, `waste-plastic-pet`, `waste-metal-can`, `waste-apple-core`, `waste-banana-peel`, `bin-plastic`, `bin-metal` e `bin-organic`. A montanha, a trilha, a neve e os turistas são desenhados em SVG e CSS, e a neve muda de cor com a saúde da montanha.

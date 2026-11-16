@@ -1,256 +1,458 @@
-/* Missão 8: Cordilheira dos Andes (thiago/modulo8.js). Classes com prefixo .t8- */
-.minigame-container.active:has(.thiago-8-wrapper) .mg-grid,
-.minigame-container.active:has(.thiago-8-container) .mg-grid {
-  display: block !important;
-  max-width: 1200px !important;
-  width: 95% !important;
-  height: 800px !important; /* Aumentado para dar mais céu e montanha */
-  background: transparent;
-  position: relative;
-  overflow: visible !important;
-  margin: 10px auto;
-  border: none !important;
-  box-shadow: none !important;
-  z-index: 100;
-}
-.thiago-8-wrapper {
-  position: relative; display: block; width: 100%; height: 100%; z-index: 100;
+/* Missão 8: Cordilheira dos Andes (thiago/modulo8.js). Classes com prefixo .m8- */
+
+.m8-jogo {
+  color: var(--c-text);
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: "Outfit", system-ui, sans-serif;
 }
 
-.thiago-8-container {
-  position: relative; width: 100%; height: 100%; overflow: hidden;
-  background: linear-gradient(to bottom, #0d1e4c 0%, #3b82f6 40%, #c9dfff 80%, #ffffff 100%);
-  border-radius: 12px; border: 3px solid #60a5fa;
-  box-shadow: 0 0 60px rgba(0, 0, 0, 0.9), inset 0 0 40px rgba(0, 150, 255, 0.2);
-  cursor: grab;
-}
-.thiago-8-container:active { cursor: grabbing; }
-
-.thiago-8-btn--exit {
-  position: absolute; top: -55px; right: 0; padding: 10px 24px;
-  border: 2px solid #ef4444; border-radius: 8px; background: rgba(239, 68, 68, 0.1);
-  color: #ef4444; font-weight: 900; font-size: 16px; cursor: pointer;
-  z-index: 99999; transition: all 0.2s; backdrop-filter: blur(5px);
-}
-.thiago-8-btn--exit:hover { background: #ef4444; color: white; }
-
-/* 1. MONTANHA COM PICOS NEVADOS */
-.thiago-8-mountains {
-  position: absolute; bottom: 0; left: 0; width: 100%; height: 85%; /* Subiu de 78% para 85% */
-  background: #94a3b8;
-  clip-path: polygon(0% 100%, 0% 80%, 15% 40%, 30% 70%, 50% 10%, 70% 60%, 85% 20%, 100% 70%, 100% 100%);
-  z-index: 1;
-}
-
-/* 2. LIXEIRAS DE RECICLAGEM */
-.thiago-8-bins-container {
-  position: absolute;
-  bottom: 15px; /* Mais coladas no chão */
-  left: 50%;
-  transform: translateX(-50%);
+/* A cena da montanha ocupa o que sobra; os coletores ficam no rodapé, ao
+   alcance do polegar. */
+.m8-area {
   display: flex;
-  gap: 80px; /* Maior espaçamento entre elas */
-  z-index: 60;
+  flex-direction: column;
+  background: #18233a;
 }
 
-.thiago-8-bin {
-  width: 85px; /* Reduzido de 110px para 85px */
-  height: 110px; /* Reduzido de 140px para 110px */
-  border-radius: 5px 5px 12px 12px;
-  box-shadow: inset -10px -10px 20px rgba(0,0,0,0.3), 0 10px 15px rgba(0,0,0,0.4);
-  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
-  padding-bottom: 15px; position: relative;
-  border-top: 14px solid rgba(255,255,255,0.3);
+.m8-cena {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  container-type: size;
+  background:
+    radial-gradient(circle at 82% 16%, rgba(255, 244, 214, 0.9) 0, rgba(255, 244, 214, 0.35) 3.5cqmin, rgba(255, 244, 214, 0) 9cqmin),
+    linear-gradient(to bottom, #0d1e4c 0%, #2f64c4 42%, #8fb8ef 78%, #d6e6fb 100%);
 }
 
-.thiago-8-bin::before { content: '♻️'; font-size: 24px; opacity: 0.6; position: absolute; top: 10px; }
-.thiago-8-bin::after { font-size: 35px; z-index: 2; filter: drop-shadow(0 4px 4px rgba(0,0,0,0.3)); }
-.thiago-8-bin--plastic { background: linear-gradient(145deg, #ef4444, #b91c1c); } .thiago-8-bin--plastic::after { content: '🧴'; }
-.thiago-8-bin--metal { background: linear-gradient(145deg, #f59e0b, #b45309); } .thiago-8-bin--metal::after { content: '🛢️'; }
-.thiago-8-bin--organic { background: linear-gradient(145deg, #8d6e63, #5d4037); } .thiago-8-bin--organic::after { content: '🍎'; }
-
-.thiago-8-hud {
-  position: absolute; top: 25px; left: 25px; right: 25px;
-  display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; z-index: 9999;
-}
-.thiago-8-stat {
-  background: rgba(10, 20, 45, 0.85); padding: 12px 25px; border-radius: 12px;
-  color: white; font-weight: 800; border: 2px solid #60a5fa;
-  backdrop-filter: blur(8px); box-shadow: 0 8px 25px rgba(0,0,0,0.6);
-  display: flex; flex-direction: column; align-items: center; position: relative;
-}
-.thiago-8-timer { color: #38bdf8; font-size: 1.2em; }
-.thiago-8-combo {
-  color: #fbbf24; font-size: 1.4em; text-shadow: 0 0 15px rgba(251, 191, 36, 0.8);
-  position: absolute; top: 100%; left: 50%; transform: translateX(-50%); white-space: nowrap; margin-top: 25px;
-}
-.thiago-8-combo.bump { animation: comboBump 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
-@keyframes comboBump { 0% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.4); } 100% { transform: translateX(-50%) scale(1); } }
-
-.thiago-8-health-bar { width: 190px; height: 16px; background: rgba(0,0,0,0.8); border-radius: 8px; overflow: hidden; margin-top: 8px; border: 2px solid #222; }
-.thiago-8-health-fill { height: 100%; background: linear-gradient(90deg, #38bdf8, #a78bfa); width: 100%; transition: width 0.3s; }
-.thiago-8-health-low { animation: healthPulse 0.8s infinite alternate; }
-@keyframes healthPulse { from { box-shadow: 0 0 5px rgba(255, 0, 0, 0.5); } to { box-shadow: 0 0 25px rgba(255, 0, 0, 0.9); } }
-
-/* 4. O NOVO ALPINISTA PROFISSIONAL */
-.thiago-8-tourist {
-  position: absolute; width: 30px; height: 45px; z-index: 10;
-  /* Ponto de origem EXATAMENTE no pé dele */
-  transform-origin: bottom center;
+/* A montanha suja deixa o ar mais pardo. */
+.m8-cena::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: #6b5236;
+  opacity: calc(var(--m8-sujeira, 0) * 0.32);
+  pointer-events: none;
+  transition: opacity 0.4s;
 }
 
-/* Mochila */
-.t8-backpack {
-  position: absolute; bottom: 10px; left: -10px; width: 50px; height: 35px;
-  background: #334155; border-radius: 8px; z-index: 1; box-shadow: 0 5px 10px rgba(0,0,0,0.5);
+.m8-montanha {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
 }
 
-/* Jaqueta e Pernas */
-.t8-body {
-  position: absolute; bottom: 8px; left: 0; width: 30px; height: 30px;
-  background: var(--t-color, #e11d48); border-radius: 12px 12px 6px 6px; z-index: 2;
-  box-shadow: inset -4px -4px 8px rgba(0,0,0,0.3);
+.m8-serra { fill: #a3b8d9; opacity: 0.7; }
+.m8-serra-neve { opacity: 0.8; }
+.m8-neve { fill: var(--m8-neve, #f8fbff); transition: fill 0.4s; }
+.m8-manchas { fill: #5b4a36; opacity: var(--m8-sujeira, 0); transition: opacity 0.4s; }
+
+.m8-trilha-base,
+.m8-trilha {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
-.t8-body::after {
-  content: ''; position: absolute; bottom: -8px; left: 4px; width: 22px; height: 10px;
-  box-shadow: -6px 0 0 #1e293b, 6px 0 0 #1e293b; /* Calças escuras */
+.m8-trilha-base { stroke: rgba(52, 36, 20, 0.35); stroke-width: 8; }
+.m8-trilha { stroke: #e6cb9c; stroke-width: 3; stroke-dasharray: 8 6; }
+
+/* Neve caindo: só enfeite. */
+.m8-flocos {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
 }
 
-/* Cabeça, Gorro e Máscara reflexiva */
-.t8-head {
-  position: absolute; top: -16px; left: 3px; width: 24px; height: 26px;
-  background: var(--t-hat, #fbbf24); border-radius: 50% 50% 40% 40%; z-index: 3;
-  border: 3px solid #0f172a; border-top-color: var(--t-hat, #fbbf24);
+.m8-floco {
+  position: absolute;
+  top: -8px;
+  width: var(--m8-tam, 3px);
+  height: var(--m8-tam, 3px);
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0.85;
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.8);
+  animation: m8-neva var(--m8-dur, 10s) linear var(--m8-atraso, 0s) infinite;
 }
-.t8-goggles {
-  position: absolute; top: 8px; left: 0px; width: 18px; height: 10px;
+
+.m8-jogo:not([data-estado="jogando"]) .m8-floco {
+  animation-play-state: paused;
+}
+
+@keyframes m8-neva {
+  to { transform: translate(var(--m8-vento, 0px), calc(100cqh + 16px)); }
+}
+
+/* ── Turistas: o alpinista desenhado pelo Thiago ──────────────────────── */
+
+.m8-turistas {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* O ponto de apoio é o pé: left/top marcam onde ele pisa na trilha. */
+.m8-turista {
+  position: absolute;
+  width: 30px;
+  height: 45px;
+  transform-origin: 50% 100%;
+  transform:
+    translate(-50%, -100%)
+    translateY(var(--m8-passo, 0px))
+    scale(var(--m8-escala, 1))
+    scaleX(var(--m8-sentido, 1));
+}
+
+.m8-turista__corpo {
+  position: absolute;
+  inset: 0;
+}
+
+.m8-turista__corpo::after {
+  content: '';
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  bottom: -5px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.28);
+}
+
+.m8-mochila {
+  position: absolute;
+  bottom: 10px;
+  left: -10px;
+  width: 26px;
+  height: 32px;
+  border-radius: 8px;
+  background: #334155;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);
+}
+
+.m8-jaqueta {
+  position: absolute;
+  bottom: 8px;
+  left: 2px;
+  z-index: 2;
+  width: 26px;
+  height: 28px;
+  border-radius: 12px 12px 6px 6px;
+  background: var(--m8-roupa, #e11d48);
+  box-shadow: inset -4px -4px 8px rgba(0, 0, 0, 0.3);
+}
+
+/* Calças escuras */
+.m8-jaqueta::after {
+  content: '';
+  position: absolute;
+  bottom: -8px;
+  left: 6px;
+  width: 14px;
+  height: 10px;
+  box-shadow: -4px 0 0 #1e293b, 4px 0 0 #1e293b;
+}
+
+.m8-cabeca {
+  position: absolute;
+  top: -14px;
+  left: 3px;
+  z-index: 3;
+  width: 24px;
+  height: 24px;
+  border: 3px solid #0f172a;
+  border-top-color: var(--m8-gorro, #fbbf24);
+  border-radius: 50% 50% 40% 40%;
+  background: var(--m8-gorro, #fbbf24);
+}
+
+.m8-oculos {
+  position: absolute;
+  top: 7px;
+  left: 4px;
+  width: 16px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
   background: linear-gradient(135deg, #fff 0%, #38bdf8 30%, #1e3a8a 100%);
-  border-radius: 4px; overflow: hidden;
-}
-.t8-goggles::after {
-  content: ''; position: absolute; top: 0; left: -5px; width: 10px; height: 15px;
-  background: rgba(255,255,255,0.7); transform: rotate(30deg);
 }
 
-/* Bastões de Caminhada */
-.t8-pole {
-  position: absolute; bottom: -5px; width: 3px; height: 50px; background: #94a3b8; z-index: 4; border-radius: 2px;
+.m8-bastao {
+  position: absolute;
+  bottom: -4px;
+  z-index: 4;
+  width: 3px;
+  height: 44px;
+  border-radius: 2px;
+  background: #94a3b8;
 }
-.t8-pole-left { left: -8px; transform: rotate(15deg); }
-.t8-pole-right { right: -8px; transform: rotate(-15deg); }
-.t8-pole::after {
-  content: ''; position: absolute; top: 15px; left: -2px; width: 7px; height: 6px; background: #111; border-radius: 2px;
-}
+.m8-bastao--esq { left: -6px; transform: rotate(14deg); }
+.m8-bastao--dir { right: -6px; transform: rotate(-14deg); }
 
-/* Cores das Roupas */
-.thiago-8-tourist--red { --t-color: #e11d48; --t-hat: #fbbf24; }
-.thiago-8-tourist--blue { --t-color: #2563eb; --t-hat: #ef4444; }
-.thiago-8-tourist--green { --t-color: #16a34a; --t-hat: #f59e0b; }
-.thiago-8-tourist--orange { --t-color: #ea580c; --t-hat: #9333ea; }
+.m8-turista--vermelho { --m8-roupa: #e11d48; --m8-gorro: #fbbf24; }
+.m8-turista--azul     { --m8-roupa: #2563eb; --m8-gorro: #ef4444; }
+.m8-turista--verde    { --m8-roupa: #16a34a; --m8-gorro: #f59e0b; }
+.m8-turista--laranja  { --m8-roupa: #ea580c; --m8-gorro: #9333ea; }
 
-/* Efeito de caminhar balançando levemente */
-@keyframes walkBob {
-  0% { padding-bottom: 0px; }
-  100% { padding-bottom: 4px; }
-}
+/* ── Resíduos na trilha ───────────────────────────────────────────────── */
 
-/* 5. ANIMAÇÕES DE ESCALADA PRECISA (Matemática pura com a montanha) */
-/*
-  Montanha real (clip-path): (0%, 60%) -> (25%, 20%) -> (50%, 70%) -> (75%, 15%) -> (100%, 50%)
-  As alturas (bottom) são multiplicadas pela altura da montanha (70% do container).
-*/
-@keyframes climbMountainRight {
-  0% { left: -10%; bottom: 16.8%; }
-  29.16% { left: 25%; bottom: 56%; }     /* Pico 1 */
-  50% { left: 50%; bottom: 21%; }        /* Vale */
-  70.83% { left: 75%; bottom: 59.5%; }   /* Pico 2 */
-  100% { left: 110%; bottom: 25.2%; }
+.m8-chao {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
 }
 
-@keyframes climbMountainLeft {
-  0% { left: 110%; bottom: 25.2%; }
-  29.16% { left: 75%; bottom: 59.5%; }   /* Pico 2 invertido */
-  50% { left: 50%; bottom: 21%; }        /* Vale invertido */
-  70.83% { left: 25%; bottom: 56%; }     /* Pico 1 invertido */
-  100% { left: -10%; bottom: 16.8%; }
+.m8-residuo {
+  position: absolute;
+  width: var(--m8-lado, 56px);
+  height: var(--m8-lado, 56px);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0));
+  transform: translate(-50%, -50%) translate(var(--m8-dx, 0px), var(--m8-dy, 0px));
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  -webkit-tap-highlight-color: transparent;
 }
 
-/* 6. RESÍDUOS (Reaproveitamento) */
-.thiago-8-item {
-  position: absolute; width: 60px; height: 60px; z-index: 150;
-  cursor: grab; transition: transform 0.1s, opacity 0.2s;
-  /* Força GPU e impede engasgo de CPU (Layout Thrashing) */
-  will-change: transform;
-  backface-visibility: hidden;
-  transform: translateZ(0);
+/* Sombra no chão, para o resíduo parecer pousado na neve. */
+.m8-residuo::before {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: 4%;
+  height: 14%;
+  border-radius: 50%;
+  background: rgba(30, 41, 59, 0.3);
 }
-.thiago-8-item.dragging { z-index: 1000; cursor: grabbing; filter: drop-shadow(0 20px 20px rgba(0,0,0,0.7)); }
 
-.thiago-8-can {
-  width: 35px; height: 50px; border-radius: 6px;
-  background: linear-gradient(to right, #94a3b8 0%, #f8fafc 30%, #94a3b8 100%);
-  box-shadow: inset 0 5px 10px rgba(255,255,255,0.7), inset 0 -5px 10px rgba(0,0,0,0.6), 2px 2px 8px rgba(0,0,0,0.4);
+.m8-residuo img {
   position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.35));
 }
 
-.thiago-8-can::before {
-  content: ''; position: absolute; top: -4px; left: 0; width: 100%; height: 8px;
-  background: #cbd5e1; border-radius: 50%; border: 1px solid #64748b;
-}
-/* Tampa de baixo da lata */
-.thiago-8-can::after {
-  content: ''; position: absolute; bottom: -4px; left: 0; width: 100%; height: 8px;
-  background: #64748b; border-radius: 50%; border-bottom: 1px solid #334155;
+.m8-residuo:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
 }
 
-.thiago-8-apple {
-  background: #dc2626; border-radius: 50%; width: 45px; height: 45px;
-  box-shadow: inset -5px -5px 15px rgba(0,0,0,0.5), 2px 2px 5px rgba(0,0,0,0.4);
+/* O escolhido ganha contorno grosso e uma seta em cima: não depende só da cor. */
+.m8-residuo--escolhido {
+  z-index: 2;
+  outline: 4px solid var(--c-yellow);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 9px rgba(241, 196, 15, 0.3);
+}
+
+.m8-residuo--escolhido::after {
+  content: '▼';
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  color: var(--c-yellow);
+  font-size: 16px;
+  line-height: 1;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+
+.m8-residuo--arrastando {
+  z-index: 5;
+  cursor: grabbing;
+  transform: translate(-50%, -50%) translate(var(--m8-dx, 0px), var(--m8-dy, 0px)) scale(1.15);
+}
+
+.m8-residuo--saindo {
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -50%) translate(var(--m8-dx, 0px), var(--m8-dy, 0px)) scale(0.35);
+  transition: transform 0.3s ease-in, opacity 0.3s ease-in;
+}
+
+.m8-residuo--caindo { animation: m8-cai 0.35s ease-out; }
+.m8-residuo--errou { animation: m8-treme 0.4s ease-in-out; }
+
+@keyframes m8-cai {
+  from { transform: translate(-50%, -50%) translateY(-28px) scale(0.6); opacity: 0; }
+  to   { transform: translate(-50%, -50%); opacity: 1; }
+}
+
+@keyframes m8-treme {
+  20%, 60% { transform: translate(-50%, -50%) translateX(-6px); }
+  40%, 80% { transform: translate(-50%, -50%) translateX(6px); }
+}
+
+/* Aviso de acerto e de erro, com ícone e texto. */
+.m8-aviso {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 6;
+  max-width: calc(100% - 24px);
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(8, 16, 32, 0.86);
+  font-size: var(--text-base);
+  font-weight: 800;
+  text-align: center;
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+.m8-aviso--visivel { opacity: 1; }
+.m8-aviso--certo { color: #7df0c8; }
+.m8-aviso--errado { color: #ffb4a8; }
+
+/* ── Coletores ────────────────────────────────────────────────────────── */
+
+.m8-coletores {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: var(--space-2) max(var(--space-3), calc((100% - 52rem) / 2)) var(--space-3);
+  background: linear-gradient(to bottom, #233049, #18233a);
+  border-top: 2px solid rgba(255, 255, 255, 0.12);
+}
+
+.m8-coletor {
   position: relative;
-}
-.thiago-8-apple::before { content: ''; position: absolute; top: -10px; left: 20px; width: 4px; height: 16px; background: #654321; transform: rotate(15deg); }
-.thiago-8-apple::after { content: ''; position: absolute; top: -7px; left: 22px; width: 16px; height: 12px; background: #16a34a; border-radius: 50% 0 50% 0; transform: rotate(-20deg); pointer-events: none; opacity: 1; }
-
-.thiago-7-bag { width: 50px; height: 60px; background: rgba(255, 255, 255, 0.5); border-radius: 10px 10px 30% 30%; border: 1px solid rgba(255, 255, 255, 0.8); position: relative; box-shadow: inset 0 0 15px rgba(255, 255, 255, 0.6); }
-.thiago-7-bag::before { content: ''; position: absolute; top: -15px; left: 10px; right: 10px; height: 20px; border: 4px solid rgba(255, 255, 255, 0.6); border-bottom: none; border-radius: 10px 10px 0 0; }
-.thiago-7-jug { width: 45px; height: 65px; background: #eee; border-radius: 8px; position: relative; box-shadow: inset -5px -5px 12px rgba(0,0,0,0.3); }
-.thiago-7-jug::before { content: ''; position: absolute; top: -10px; left: 50%; transform: translateX(-50%); width: 18px; height: 12px; background: #ff4b2b; border-radius: 3px; }
-.thiago-7-jug::after { content: ''; position: absolute; right: -12px; top: 15px; width: 16px; height: 28px; border: 6px solid #ddd; border-left: none; border-radius: 0 12px 12px 0; }
-.thiago-7-straw { width: 8px; height: 60px; background: repeating-linear-gradient(45deg, #bbb, #bbb 10px, #eee 10px, #eee 20px); border-radius: 4px; box-shadow: 2px 2px 5px rgba(0,0,0,0.3); position: relative; }
-.thiago-7-straw::before { content: ''; position: absolute; top: -15px; bottom: -15px; left: -20px; right: -20px; }
-
-/* 7. POPUPS E NEVE */
-.thiago-8-score-pop { position: absolute; font-weight: 900; font-size: 28px; pointer-events: none; z-index: 1000; animation: scorePop8 0.8s forwards; text-shadow: 0 2px 6px rgba(0,0,0,0.9); }
-@keyframes scorePop8 { 0% { transform: translateY(0) scale(0.5); opacity: 0; } 20% { transform: translateY(-20px) scale(1.2); opacity: 1; } 100% { transform: translateY(-70px) scale(1); opacity: 0; } }
-.pop-plus { color: #4ade80; } .pop-minus { color: #ef4444; }
-
-.thiago-8-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(10, 20, 40, 0.96); z-index: 9000; text-align: center; padding: 40px; color: white; backdrop-filter: blur(15px); }
-.thiago-8-btn { margin-top: 25px; padding: 18px 60px; border: none; border-radius: 40px; background: linear-gradient(135deg, #60a5fa, #3b82f6); color: #fff; font-weight: 900; font-size: 24px; cursor: pointer; box-shadow: 0 8px 25px rgba(59, 130, 246, 0.5); transition: transform 0.2s, box-shadow 0.2s; }
-.thiago-8-btn:hover { transform: translateY(-3px) scale(1.03); box-shadow: 0 12px 30px rgba(59, 130, 246, 0.7); }
-
-.thiago-8-snowflake { position: absolute; background: #fff; border-radius: 50%; pointer-events: none; box-shadow: 0 0 5px rgba(255,255,255,0.8); animation: snowFall var(--d) linear infinite; }
-@keyframes snowFall { 0% { transform: translateY(0) translateX(0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(750px) translateX(var(--tx)); opacity: 0; } }
-.thiago-8-damage-flash { position: absolute; inset: 0; background: rgba(255, 0, 0, 0.2); pointer-events: none; z-index: 1000; opacity: 0; transition: opacity 0.1s; }
-.thiago-8-damage-flash.active { opacity: 1; }
-
-/* 5. ANIMAÇÕES DE ESCALADA PRECISA (Matemática pura sincronizada com o clip-path) */
-/* 5. ANIMAÇÕES DE ESCALADA PRECISA (Linha extrapolada matematicamente) */
-@keyframes climbMountainRight {
-  0%   { left: -5%; bottom: 5.66%; }
-  15%  { left: 15%; bottom: 51%; }
-  30%  { left: 30%; bottom: 25.5%; }
-  50%  { left: 50%; bottom: 76.5%; }
-  70%  { left: 70%; bottom: 34%; }
-  85%  { left: 85%; bottom: 68%; }
-  100% { left: 105%; bottom: 11.33%; }
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: var(--touch-target, 44px);
+  padding: 6px 4px;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-bottom-width: 5px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--c-text);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform var(--transition-fast, 0.15s), border-color var(--transition-fast, 0.15s), background var(--transition-fast, 0.15s);
 }
 
-@keyframes climbMountainLeft {
-  0%   { left: 105%; bottom: 11.33%; }
-  15%  { left: 85%; bottom: 68%; }
-  30%  { left: 70%; bottom: 34%; }
-  50%  { left: 50%; bottom: 76.5%; }
-  70%  { left: 30%; bottom: 25.5%; }
-  85%  { left: 15%; bottom: 51%; }
-  100% { left: -5%; bottom: 5.66%; }
+.m8-coletor--plastic { border-bottom-color: #e53935; }
+.m8-coletor--metal   { border-bottom-color: #fdd835; }
+.m8-coletor--organic { border-bottom-color: #8d6e63; }
+
+.m8-coletor img {
+  width: auto;
+  height: clamp(36px, 9vmin, 72px);
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.m8-coletor__nome {
+  font-size: var(--text-sm);
+  font-weight: 800;
+}
+
+.m8-coletor__tecla {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  padding: 0 5px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  opacity: 0.75;
+}
+
+.m8-coletor:hover,
+.m8-coletor--sobre {
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.m8-coletor--sobre { transform: scale(1.04); }
+
+.m8-coletor:focus-visible {
+  outline: 3px solid var(--c-yellow);
+  outline-offset: 2px;
+}
+
+/* Com um resíduo escolhido, os coletores avisam que estão esperando. */
+.m8-jogo:not([data-escolhido=""])[data-escolhido] .m8-coletor {
+  border-top-color: rgba(241, 196, 15, 0.6);
+  border-left-color: rgba(241, 196, 15, 0.6);
+  border-right-color: rgba(241, 196, 15, 0.6);
+}
+
+.m8-coletor--certo  { border-color: var(--c-green); background: rgba(46, 204, 113, 0.18); }
+.m8-coletor--errado { border-color: #ff8a80; background: rgba(239, 83, 80, 0.18); }
+
+.m8-coletor--certo::after,
+.m8-coletor--errado::after {
+  position: absolute;
+  top: -10px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: 15px;
+  font-weight: 900;
+  color: #08131f;
+}
+.m8-coletor--certo::after  { content: '✓'; background: #7df0c8; }
+.m8-coletor--errado::after { content: '✗'; background: #ffb4a8; }
+
+@media (pointer: coarse) {
+  .m8-coletor__tecla { display: none; }
+}
+
+/* Celular deitado: pouca altura, então o coletor fica deitado também. */
+@media (max-height: 480px) {
+  .m8-coletores {
+    padding-block: 4px 6px;
+    gap: var(--space-2);
+  }
+  .m8-coletor {
+    flex-direction: row;
+    gap: 8px;
+    padding-block: 3px;
+  }
+  .m8-coletor img {
+    height: 34px;
+  }
+  .m8-aviso {
+    top: 4px;
+    padding: 3px 12px;
+    font-size: var(--text-sm);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m8-flocos { display: none; }
+  .m8-residuo--caindo,
+  .m8-residuo--errou { animation: none; }
+  .m8-residuo--saindo,
+  .m8-coletor { transition: none; }
 }
