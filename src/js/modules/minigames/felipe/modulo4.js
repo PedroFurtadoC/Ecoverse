@@ -1,1061 +1,1268 @@
-// Missão 4: Manguezais de Bornéu sufocados.
+// Missão 4: fogo e resíduos nas florestas de Bornéu.
+//
+// A floresta é uma grade. O fogo entra pela borda e se espalha com o vento,
+// e pega mais fácil onde tem resíduo largado. O jogador apaga os focos,
+// recolhe os resíduos, usa balde, barreira e fertilizante e resgata os
+// orangotangos. Vence quem chega ao fim do tempo com 40% da floresta de pé.
+//
+// Contrato e exemplos: src/js/modules/minigames/README.md
+
 import {
   GridCanvasGame,
   PersistenceStore,
-  HUDController,
   ScoreSystem,
   LivesSystem,
   ParticleSystem,
   GameTimer,
-  GameOverlay,
-  MissionSystem,
   ToolSystem,
   EventScheduler,
   WaveSystem,
   emojiSprite,
 } from '../gamekit.js';
+import { criarHud } from '../shell/hud.js';
+import { sprite, imagens } from '../shell/sprites.js';
 import '../../../../css/components/minigame-felipe-4.css';
 
-const COLS = 13;
-const ROWS = 7;
-const CANVAS_RATIO    = 0.50;
-const WET_DURATION    = 4000;
-const SEED_REGEN_TIME = 12000;
-const WIND_INTERVAL   = 9000;
-const ORANG_INTERVAL  = 4500;
+/* ── Regras da partida ──────────────────────────────────────────────────── */
+// A grade lógica é sempre 9 × 5. Com a tela de pé ela é desenhada girada
+// (5 colunas × 9 linhas), para cada célula continuar com tamanho de dedo.
+const COLS          = 9;
+const ROWS          = 5;
+const TOTAL_SECONDS = 60;
+const VIDAS         = 5;
+const META          = 40;          // % da floresta de pé no fim do tempo
+const ORANGOTANGOS  = 5;
+const MOLHADA_MS    = 4000;        // célula apagada fica imune ao fogo
+const SEMENTE_MS    = 12000;       // muda regenera uma queimada vizinha
+const ALAGADA_MS    = 8000;
+const VENTO_MS      = 9000;
+const ORANGO_MS     = 4500;
+const RESIDUOS_POR_BALDE = 3;
 
-const WIND_DIRS = [
-  { dx:1, dy:0, label:'→' }, { dx:-1, dy:0, label:'←' },
-  { dx:0, dy:1, label:'↓' }, { dx:0, dy:-1, label:'↑' },
-  { dx:1, dy:1, label:'↘' }, { dx:-1, dy:1, label:'↙' },
+const PONTOS = { apagar: 10, recolher: 5, balde: 12, resgate: 20, fertilizar: 8, regenerar: 15 };
+
+// Começa devagar e aperta: tique do fogo mais curto, focos mais frequentes,
+// chance de espalhar maior. Em 60 s a partida chega até a quarta onda.
+const ONDAS = [
+  { fogoMs: 2200, focoMs: 4500, focos: 1, residuoMs: 3500, espalha: 0.18 },
+  { fogoMs: 1800, focoMs: 3600, focos: 1, residuoMs: 3000, espalha: 0.26 },
+  { fogoMs: 1400, focoMs: 3000, focos: 1, residuoMs: 2500, espalha: 0.36 },
+  { fogoMs: 1100, focoMs: 2400, focos: 2, residuoMs: 2000, espalha: 0.46 },
+  { fogoMs:  900, focoMs: 2000, focos: 2, residuoMs: 1600, espalha: 0.55 },
 ];
-const TRASH_EMOJIS = ['🛍️','🥫','🍶','🧴','🥤','👟'];
 
-// Cor de fundo de cada estado de célula (a célula em chamas é calculada por frame).
-const CELL_BG = {
+// Vento em coordenadas da grade lógica (dx anda nas colunas, dy nas linhas).
+const VENTOS = [
+  { dx: 1, dy: 0 }, { dx: -1, dy: 0 }, { dx: 0, dy: 1 },
+  { dx: 0, dy: -1 }, { dx: 1, dy: 1 }, { dx: -1, dy: 1 },
+];
+
+const FERRAMENTAS = [
+  { id: 'mao',          emoji: '🖐️', nome: 'Mão',          key: '1', quantity: -1, maxQuantity: -1 },
+  { id: 'balde',        emoji: '🪣', nome: 'Balde 3×3',    key: '2', quantity: 3,  maxQuantity: 6 },
+  { id: 'barreira',     emoji: '🧱', nome: 'Barreira',     key: '3', quantity: 4,  maxQuantity: 4 },
+  { id: 'fertilizante', emoji: '🌱', nome: 'Fertilizante', key: '4', quantity: 2,  maxQuantity: 2 },
+];
+
+const RESIDUOS = [
+  { src: 'waste-plastic-pet', nome: 'garrafa PET' },
+  { src: 'waste-plastic-bag', nome: 'sacola plástica' },
+  { src: 'waste-metal-can',   nome: 'lata' },
+  { src: 'waste-styrofoam',   nome: 'isopor' },
+  { src: 'waste-glass-jar',   nome: 'pote de vidro' },
+];
+
+export const MANIFESTO = {
+  essenciais: imagens(RESIDUOS.map((r) => r.src)),
+  opcionais: [{ tipo: 'fonte', familia: 'Outfit', peso: 700 }],
+};
+
+const FONTE = '"Outfit", system-ui, sans-serif';
+
+const ORTO   = [{ dr: -1, dc: 0 }, { dr: 1, dc: 0 }, { dr: 0, dc: -1 }, { dr: 0, dc: 1 }];
+const DIRS_8 = [
+  { dr: -1, dc: -1 }, { dr: -1, dc: 0 }, { dr: -1, dc: 1 },
+  { dr: 0, dc: -1 },                     { dr: 0, dc: 1 },
+  { dr: 1, dc: -1 },  { dr: 1, dc: 0 },  { dr: 1, dc: 1 },
+];
+
+const FUNDO = {
   forest:    '#1a5c2a',
   trash:     '#5a4a1a',
   burned:    '#1a1208',
   wet:       '#1a3a5c',
   seed:      '#1a6b3c',
   firebreak: '#2a1a0a',
-  flooded:   '#0d2a40',
 };
 
-const DIRS_8 = [
-  {dr:-1,dc:-1},{dr:-1,dc:0},{dr:-1,dc:1},
-  {dr:0, dc:-1},              {dr:0, dc:1},
-  {dr:1, dc:-1},{dr:1, dc:0},{dr:1, dc:1},
-];
+// Nome de cada estado na interface (atributo data-estado das células).
+const NOME_ESTADO = {
+  forest: 'mata', trash: 'residuo', burning: 'fogo', burned: 'queimada',
+  wet: 'molhada', seed: 'muda', firebreak: 'barreira',
+};
 
-/* ── Definições de ondas ────────────────────────── */
-// spreadChance: probabilidade base de propagação do fogo por onda
-// spawnCount:   quantos focos novos surgem por ciclo de spawn
-const WAVE_DEFS = [
-  { fireInterval: 2000, spawnInterval: 3500, trashInterval: 3000, spreadChance: 0.20, spawnCount: 1 },
-  { fireInterval: 1600, spawnInterval: 2800, trashInterval: 2400, spreadChance: 0.30, spawnCount: 1 },
-  { fireInterval: 1200, spawnInterval: 2200, trashInterval: 2000, spreadChance: 0.42, spawnCount: 2 },
-  { fireInterval:  900, spawnInterval: 1700, trashInterval: 1600, spreadChance: 0.54, spawnCount: 2 },
-  { fireInterval:  700, spawnInterval: 1300, trashInterval: 1200, spreadChance: 0.65, spawnCount: 3 },
-];
+const SETAS = {
+  ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1],
+};
 
-/* ── Definições de ferramentas ──────────────────── */
-const TOOL_DEFS = [
-  { id:'normal',     emoji:'🖐️', label:'Normal',        key:'1', quantity:-1, maxQuantity:-1 },
-  { id:'bucket',     emoji:'🪣', label:'Balde 3×3',     key:'2', quantity: 3, maxQuantity: 6 },
-  { id:'firebreak',  emoji:'🧱', label:'Barreira',       key:'3', quantity:-1, maxQuantity:-1 },
-  { id:'fertilizer', emoji:'🌱', label:'Fertilizante',   key:'4', quantity: 2, maxQuantity: 5 },
-];
+const SETA_DO_VENTO = {
+  '1,0': ['→', 'para a direita'], '-1,0': ['←', 'para a esquerda'],
+  '0,1': ['↓', 'para baixo'],     '0,-1': ['↑', 'para cima'],
+  '1,1': ['↘', 'para baixo e para a direita'], '-1,1': ['↙', 'para baixo e para a esquerda'],
+  '1,-1': ['↗', 'para cima e para a direita'], '-1,-1': ['↖', 'para cima e para a esquerda'],
+};
 
-/* ── Definições de missões ──────────────────────── */
-const MISSION_DEFS = [
-  { id:'ext5',    text:'Apague 5 fogos',        type:'total_extinguish', target:5,    reward:{ water:2 }  },
-  { id:'rescue3', text:'Salve 3 orangotangos',  type:'rescue_orang',     target:3,    reward:{ pts:50 }   },
-  { id:'trash5',  text:'Colete 5 resíduos',     type:'total_catch',      target:5,    reward:{ pts:30 }   },
-  { id:'surv30',  text:'Sobreviva 30 segundos', type:'survive_frames',   target:1800, reward:{ pts:40, tool:'fertilizer' } },
-];
+const sortear = (lista) => lista[Math.floor(Math.random() * lista.length)];
 
 export class Modulo4 extends GridCanvasGame {
   constructor(containerElement, onGameEnd, options = {}) {
     super(containerElement, onGameEnd, options);
 
-    this.windDir      = WIND_DIRS[0];
-    this.orangList    = [];
-    this.trashCombo   = 0;
-    this.stormWarning = false;
-    this.showHeatmap  = false;
+    this.vento        = VENTOS[0];
+    this.orangos      = [];
+    this.cursor       = { r: Math.floor(ROWS / 2), c: 0 };
+    this.emFoco       = null;
+    this.mapaDeRisco  = false;
+    this.tempestade   = false;
+    this.transposto   = false;
+    this.geo          = null;
+    this.textos       = [];
+    this.ultimoAvisoDeResiduo = -Infinity;
 
-    this._fireInterval       = null;
-    this._fireSpawnInterval  = null;
-    this._trashSpawnInterval = null;
-    this._windInterval       = null;
-    this._orangInterval      = null;
-    this._bucketEl           = null;
+    // Números da partida, para o resumo do fim.
+    this.recolhidos   = 0;
+    this.queimados    = 0;
+    this.apagados     = 0;
+    this.resgatados   = 0;
+    this.paraBalde    = 0;
 
-    this._store          = new PersistenceStore('m4');
-    this._gridLineCanvas = null;
+    this._timers = {};
+    this._store  = new PersistenceStore('m4');
   }
 
-  /* ─── START ──────────────────────────────────────── */
+  /* ── Montagem ───────────────────────────────────────────────────── */
   // Deixa a floresta, as ferramentas e os controles prontos, sem contar tempo.
-  // O shell chama antes de liberar o botão "Jogar".
   montar() {
-    const bestScore = this._store.getInt('best_score', 0);
-
     this.container.innerHTML = `
-    <div class="m4-wrap">
-      <div class="m4-hud">
-        <div class="m4-hud-group">Vidas: <span id="m4-hearts">❤️❤️❤️❤️❤️</span></div>
-        <div class="m4-hud-group">Pontos: <strong id="m4-score">0</strong></div>
-        <div class="m4-hud-group">🌊 Onda: <strong id="m4-wave">1</strong></div>
-        <div class="m4-hud-group">Vento: <strong id="m4-wind">→</strong></div>
-        <div class="m4-hud-group">Tempo: <strong id="m4-timer">60</strong>s</div>
-        <div class="m4-hud-group" id="m4-best-wrap" style="${bestScore > 0 ? '' : 'display:none'}">
-          🏆 <strong id="m4-best">${bestScore}</strong>
+      <div class="mg-jogo m4-jogo" data-estado="pronto">
+        <div class="m4-corpo">
+          <div class="mg-jogo__area m4-area">
+            <canvas class="m4-canvas" aria-hidden="true"></canvas>
+            <div class="m4-celulas" role="group" aria-label="Floresta"></div>
+          </div>
+          <div class="m4-ferramentas" role="toolbar" aria-label="Ferramentas"></div>
         </div>
-      </div>
-      <div class="m4-toolbar" id="m4-toolbar">
-        ${TOOL_DEFS.map(t => `
-          <button class="m4-tool-btn${t.id==='normal'?' active':''}" id="m4-tool-${t.id}"
-            title="${t.id==='normal'?'Apaga o fogo e coleta os resíduos com um clique':t.id==='bucket'?'Apaga área 3×3 de fogo':t.id==='firebreak'?'Cria barreira no chão: o fogo não passa':' Aplica em terra queimada (cinza) para revitalizar'}">
-            <span style="font-size:0.65rem;opacity:0.6;margin-right:2px;">[${t.key}]</span>${t.emoji} ${t.label}${t.quantity !== -1 ? ` <span id="m4-qty-${t.id}">(${t.quantity})</span>` : ''}
-          </button>
-        `).join('')}
-        <span style="margin-left:auto;font-size:0.72rem;color:#4a7a5a;">H = mapa de risco</span>
-      </div>
-      <div class="m4-mission-bar">
-        <span>🎯 <span id="m4-mission-text">—</span></span>
-        <div class="m4-mission-track"><div class="m4-mission-fill" id="m4-mission-fill" style="width:0%"></div></div>
-        <span id="m4-mission-prog">0</span>
-      </div>
-      <div style="position:relative;width:100%;">
-        <canvas id="m4-canvas"></canvas>
-        <div id="m4-bucket-cursor">🪣</div>
-      </div>
-      <p class="m4-tip">
-        <strong>[1]</strong> clique fogo→apaga, resíduo→coleta ·
-        <strong>[2]</strong> 🪣 balde: apaga fogo 3×3 (limitado) ·
-        <strong>[3]</strong> 🧱 barreira: clique no chão, e o fogo não passa ·
-        <strong>[4]</strong> 🌱 fertilizante: clique em terra queimada (cinza) ·
-        🦧 clique no orangotango piscando p/ resgatar
-      </p>
-    </div>`;
+      </div>`;
+    this.raiz = this.container.querySelector('.m4-jogo');
 
-    this._setupCanvas(this.container.querySelector('#m4-canvas'), CANVAS_RATIO);
-
-    this.hud = new HUDController(this.container, {
-      hearts:      '#m4-hearts',
-      score:       '#m4-score',
-      wave:        '#m4-wave',
-      wind:        '#m4-wind',
-      timer:       '#m4-timer',
-      best:        '#m4-best',
-      bestWrap:    '#m4-best-wrap',
-      missionText: '#m4-mission-text',
-      missionFill: '#m4-mission-fill',
-      missionProg: '#m4-mission-prog',
+    this.hud = criarHud(this.raiz, {
+      objetivo: `Floresta de pé (meta ${META}%)`,
+      itens: [
+        { id: 'tempo', rotulo: 'Tempo', valor: `${TOTAL_SECONDS} s` },
+        { id: 'vento', rotulo: 'Vento', valor: '→' },
+      ],
+      vidas: VIDAS,
     });
+    this.raiz.insertBefore(this.hud.el, this.raiz.firstElementChild);
 
-    // Sistemas
-    this.lives     = new LivesSystem(5, this.hud, 'hearts');
-    this.score     = new ScoreSystem(this._store, 'best_score');
-    this.particles = new ParticleSystem(0.03, 0.020);
-    this.timer     = this._own(new GameTimer(60, this.hud, 'timer'));
-    this.tools     = new ToolSystem(TOOL_DEFS);
-    this.missions  = new MissionSystem(MISSION_DEFS);
-
-    // Tempestade: a cada 25–45s, dura 5s (efeito de extinção + células alagadas)
+    this.lives  = new LivesSystem(VIDAS);
+    this.score  = new ScoreSystem(this._store, 'best_score');
+    this.parts  = new ParticleSystem(0.03, 0.02);
+    this.timer  = this._own(new GameTimer(TOTAL_SECONDS));
+    this.tools  = new ToolSystem(FERRAMENTAS);
+    // Tempestade: aviso de 3 s e, ao fim dele, a chuva apaga o fogo numa área.
     this.events = this._own(new EventScheduler([
-      { id: 'storm_warn',  minDelay: 22000, maxDelay: 42000, duration: 3000 },
+      { id: 'tempestade', minDelay: 22000, maxDelay: 42000, duration: 3000 },
     ]));
+    this.waves  = this._own(new WaveSystem(ONDAS, { waveDuration: 12000, breakDuration: 3500 }));
+    this._ligarEventos();
 
-    // Ondas: 12s de combate + 3.5s de pausa entre elas
-    this.waves = this._own(new WaveSystem(WAVE_DEFS, { waveDuration: 12000, breakDuration: 3500 }));
+    this._montarFerramentas();
+    this._iniciarGrade();
+    this._montarCelulas();
 
-    this._bucketEl = this.container.querySelector('#m4-bucket-cursor');
+    this._encaixarCanvas(this.container.querySelector('.m4-canvas'));
 
-    this._wireEvents();
-    this._initToolbarClicks();
+    this._listen(window, 'keydown', (e) => this._tecla(e));
 
-    this.canvas.addEventListener('click', e => this.onCanvasClick(e));
-    this.canvas.addEventListener('touchend', e => {
-      e.preventDefault();
-      this.onCanvasClick(e.changedTouches[0]);
-    }, { passive: false });
-
-    this.canvas.addEventListener('mousemove', e => {
-      if (!this._bucketEl) return;
-      const rect = this.canvas.getBoundingClientRect();
-      this._bucketEl.style.left = (e.clientX - rect.left) + 'px';
-      this._bucketEl.style.top  = (e.clientY - rect.top)  + 'px';
-    });
-    this.canvas.addEventListener('mouseleave', () => {
-      if (this._bucketEl) this._bucketEl.style.display = 'none';
-    });
-    this.canvas.addEventListener('mouseenter', () => {
-      if (this._bucketEl && this.tools.getActive()?.id === 'bucket')
-        this._bucketEl.style.display = 'block';
-    });
-
-    // Fica registrado a vida toda do jogo (o handler checa gameActive);
-    // o destroy() da base remove sozinho.
-    this._listen(window, 'keydown', (e) => {
-      if (!this.gameActive) return;
-      if (['1','2','3','4'].includes(e.key)) {
-        e.preventDefault();
-        this.tools.selectByKey(e.key);
-      }
-      if (e.key === 'h' || e.key === 'H') {
-        this.showHeatmap = !this.showHeatmap;
-      }
-    }, { capture: true });
-
-    this.hud.setVisible('bestWrap', this.score.bestScore > 0);
-    this.hud.setText('best', this.score.bestScore);
-
-    this.initGrid();
-    this.draw();
+    this._mudou();
     this._montado = true;
+    this.draw();
   }
 
   start() {
     if (!this._montado) this.montar();
     this.gameActive = true;
+    this.raiz.dataset.estado = 'jogando';
     this.timer.start();
-    this.missions.start();
     this.events.start();
+    // waves.start() já emite a primeira onda, que liga os timers do fogo.
     this.waves.start();
-    this.startTimers();
+    this._intervalo('vento', () => this._virarVento(), VENTO_MS);
+    this._intervalo('orangos', () => this._moverOrangos(), ORANGO_MS);
+    this._intervalo('prazos', () => this._conferirPrazos(), 500);
+    this.hud.anunciar('O fogo começou na borda da floresta. Apague os focos e recolha os resíduos.');
     this.gameLoop();
   }
 
-  _wireEvents() {
-    this.score.on('changed', (val) => this.hud.setText('score', val));
+  _intervalo(nome, fn, ms) {
+    if (this._timers[nome]) this._clearInterval(this._timers[nome]);
+    this._timers[nome] = this._setInterval(() => {
+      if (this.gameActive) fn();
+    }, ms);
+  }
 
-    this.timer.on('expired', () => this.endGame(true));
+  _pararIntervalo(nome) {
+    if (this._timers[nome]) this._clearInterval(this._timers[nome]);
+    this._timers[nome] = null;
+  }
+
+  _ligarEventos() {
+    this.lives.on('changed', (vidas) => this.hud.vidas(vidas));
+    this.timer.on('tick', (resto) => {
+      this.hud.definir('tempo', `${resto} s`);
+      this.hud.alerta('tempo', resto <= 10);
+    });
+    this.timer.on('expired', () => this._encerrar());
 
     this.waves.on('waveStart', (num) => {
-      this.hud.setText('wave', num);
-      this._spawnFloat(this.canvas.width / 2, this.canvas.height / 2 - 30,
-        `🌊 Onda ${num}!`, '#4dd0e1', 20);
-      this.startTimers();
-    });
-    this.waves.on('breakStart', (num) => {
-      this._spawnFloat(this.canvas.width / 2, this.canvas.height / 2 - 30,
-        `✅ Onda ${num} superada! Prepare-se…`, '#7df0c8', 16);
-      this._stopTimers();
-    });
-
-    this.tools.on('changed', (tool) => this._syncToolbar(tool));
-    this.tools.on('used',    (tool) => this._syncToolbarQty(tool));
-    this.tools.on('refilled',(tool) => this._syncToolbarQty(tool));
-
-    this.missions.on('new', (m) => {
-      this.hud.setText('missionText', m.text);
-      this.hud.setStyle('missionFill', 'width', '0%');
-      this.hud.setText('missionProg', `0/${m.target}`);
-    });
-    this.missions.on('progress', (_m, cur, target) => {
-      const pct = Math.min(100, Math.round((cur / target) * 100));
-      this.hud.setStyle('missionFill', 'width', `${pct}%`);
-      this.hud.setText('missionProg', `${cur}/${target}`);
-    });
-    this.missions.on('completed', (m) => this._applyMissionReward(m));
-
-    // Tempestade: aviso → efeito
-    this.events.on('start', (id) => {
-      if (id === 'storm_warn') {
-        this.stormWarning = true;
-        this._spawnFloat(this.canvas.width / 2, 30, '⚡ Tempestade chegando!', '#ffd600', 16);
+      const def = this.waves.currentDef;
+      this._intervalo('fogo', () => this._espalharFogo(), def.fogoMs);
+      this._intervalo('foco', () => this._novosFocos(def.focos), def.focoMs);
+      this._intervalo('residuo', () => this._novoResiduo(), def.residuoMs);
+      if (num > 1) {
+        this._avisoCentral(`Onda ${num}: o fogo ficou mais forte`, '#ffb74d');
+        this.hud.anunciar(`Onda ${num}. O fogo ficou mais forte.`);
       }
     });
-    this.events.on('end', (id) => {
-      if (id === 'storm_warn') {
-        this.stormWarning = false;
-        this._triggerStorm();
-      }
+    // Na trégua entre as ondas o fogo não espalha nem nasce, e nem chega resíduo.
+    this.waves.on('breakStart', () => {
+      for (const nome of ['fogo', 'foco', 'residuo']) this._pararIntervalo(nome);
+    });
+
+    this.tools.on('changed', () => this._sincronizarFerramentas());
+    this.tools.on('used', () => this._sincronizarFerramentas());
+    this.tools.on('refilled', () => this._sincronizarFerramentas());
+
+    this.events.on('start', () => {
+      this.tempestade = true;
+      this.hud.anunciar('Tempestade chegando!');
+    });
+    this.events.on('end', () => {
+      this.tempestade = false;
+      this._chover();
     });
   }
 
-  _initToolbarClicks() {
-    for (const def of TOOL_DEFS) {
-      const btn = this.container.querySelector(`#m4-tool-${def.id}`);
-      if (btn) btn.addEventListener('click', () => this.tools.select(def.id));
+  /* ── Ferramentas: botões de verdade ─────────────────────────────── */
+  _montarFerramentas() {
+    const barra = this.container.querySelector('.m4-ferramentas');
+    this.botoesFerramenta = FERRAMENTAS.map((def) => {
+      const botao = document.createElement('button');
+      botao.type = 'button';
+      botao.className = 'm4-ferramenta';
+      botao.dataset.ferramenta = def.id;
+      botao.setAttribute('aria-keyshortcuts', def.key);
+      botao.innerHTML = `
+        <span class="m4-ferramenta__icone" aria-hidden="true">${def.emoji}</span>
+        <span class="m4-ferramenta__nome">${def.nome}</span>
+        <span class="m4-ferramenta__qtd" aria-hidden="true"></span>
+        <kbd class="m4-ferramenta__tecla" aria-hidden="true">${def.key}</kbd>`;
+      botao.addEventListener('click', () => this._escolherFerramenta(def.id));
+      barra.append(botao);
+      return botao;
+    });
+    this._sincronizarFerramentas();
+  }
+
+  _sincronizarFerramentas() {
+    const ativa = this.tools.getActive()?.id;
+    for (const botao of this.botoesFerramenta) {
+      const t = this.tools.getById(botao.dataset.ferramenta);
+      const qtd = t._qty;
+      const vazia = qtd === 0;
+      botao.setAttribute('aria-pressed', String(t.id === ativa));
+      botao.setAttribute('aria-disabled', String(vazia));
+      botao.classList.toggle('m4-ferramenta--vazia', vazia);
+      botao.querySelector('.m4-ferramenta__qtd').textContent = qtd === -1 ? '' : `× ${qtd}`;
+      const resto = qtd === -1 ? 'sem limite' : qtd === 1 ? '1 restante' : `${qtd} restantes`;
+      botao.setAttribute('aria-label', `${t.nome}, ${resto}. Tecla ${t.key}`);
     }
+    if (this.raiz) this.raiz.dataset.ferramenta = ativa;
   }
 
-  _syncToolbar(activeTool) {
-    for (const def of TOOL_DEFS) {
-      const btn = this.container.querySelector(`#m4-tool-${def.id}`);
-      if (!btn) continue;
-      btn.classList.toggle('active', def.id === activeTool.id);
+  _escolherFerramenta(id) {
+    if (this.pausado) return;
+    const t = this.tools.getById(id);
+    if (!t) return;
+    if (t._qty === 0) {
+      this.hud.anunciar(`${t.nome}: acabou.`);
+      this._avisoCentral(`${t.nome}: acabou`, '#ff8a80');
+      return;
     }
-    const isBucket = activeTool.id === 'bucket';
-    if (this._bucketEl) this._bucketEl.style.display = isBucket ? 'block' : 'none';
-    this.canvas.style.cursor = isBucket ? 'none' : 'crosshair';
+    this.tools.select(id);
+    const resto = t._qty === -1 ? '' : `, ${t._qty} ${t._qty === 1 ? 'restante' : 'restantes'}`;
+    this.hud.anunciar(`Ferramenta: ${t.nome}${resto}.`);
   }
 
-  _syncToolbarQty(tool) {
-    const el = this.container.querySelector(`#m4-qty-${tool.id}`);
-    if (el) el.textContent = tool._qty;
-    const btn = this.container.querySelector(`#m4-tool-${tool.id}`);
-    if (btn) btn.classList.toggle('disabled', tool._qty === 0 && tool.quantity !== -1);
+  _voltarParaMao(id) {
+    if (this.tools.getQuantity(id) <= 0) this.tools.select('mao');
   }
 
-  _applyMissionReward(mission) {
-    const r = mission.reward;
-    this._spawnFloat(this.canvas.width / 2, 30, `🎯 Missão: ${mission.text}!`, '#ffd600', 14);
-    if (r.pts)  { this.score.add(r.pts); }
-    if (r.water){ this.tools.addQuantity('bucket', r.water); }
-    if (r.tool) { this.tools.addQuantity(r.tool, 2); }
-  }
-
-  /* ─── GRID INIT ──────────────────────────────────── */
-  initGrid() {
+  /* ── Grade ──────────────────────────────────────────────────────── */
+  _iniciarGrade() {
     this._initGrid(ROWS, COLS, () => ({
-      state:       'forest',
-      hasOrang:    false,
-      trashEmoji:  '',
-      wetUntil:    0,
-      seedUntil:   0,
-      floodUntil:  0,
-      fireAnim:    Math.random() * Math.PI * 2,
+      state:      'forest',
+      residuo:    null,
+      molhadaAte: 0,
+      sementeAte: 0,
+      alagadaAte: 0,
+      fase:       Math.random() * Math.PI * 2,
     }));
 
-    for (let r = 0; r < ROWS; r++)
-      for (let c = 2; c < COLS; c++)
-        if (Math.random() < 0.14) {
-          this.grid[r][c].state      = 'trash';
-          this.grid[r][c].trashEmoji = TRASH_EMOJIS[Math.floor(Math.random() * TRASH_EMOJIS.length)];
-        }
-
-    let seeds = 0;
-    while (seeds < 2) {
-      const r = Math.floor(Math.random() * ROWS);
-      const c = Math.floor(COLS * 0.55) + Math.floor(Math.random() * Math.floor(COLS * 0.45));
-      if (this.grid[r][c].state === 'forest') {
-        this.grid[r][c].state     = 'seed';
-        this.grid[r][c].seedUntil = this.agora() + SEED_REGEN_TIME;
-        seeds++;
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 2; c < COLS; c++) {
+        if (Math.random() < 0.14) this._largarResiduo(r, c);
       }
     }
 
-    this.grid[Math.floor(ROWS / 2)][0].state = 'burning';
+    let mudas = 0;
+    while (mudas < 2) {
+      const r = Math.floor(Math.random() * ROWS);
+      const c = 5 + Math.floor(Math.random() * (COLS - 5));
+      const cell = this.grid[r][c];
+      if (cell.state === 'forest') {
+        cell.state = 'seed';
+        cell.sementeAte = this.agora() + SEMENTE_MS;
+        mudas++;
+      }
+    }
+
     this.grid[0][0].state = 'burning';
+    this.grid[Math.floor(ROWS / 2)][0].state = 'burning';
 
-    this.orangList = [];
-    let attempts = 0;
-    while (this.orangList.length < 5 && attempts < 200) {
-      attempts++;
+    this.orangos = [];
+    for (let tentativa = 0; this.orangos.length < ORANGOTANGOS && tentativa < 300; tentativa++) {
       const r = Math.floor(Math.random() * ROWS);
-      const c = Math.floor(COLS * 0.40) + Math.floor(Math.random() * Math.ceil(COLS * 0.60));
-      if (this.grid[r][c].state === 'forest' && !this.grid[r][c].hasOrang) {
-        this.grid[r][c].hasOrang = true;
-        this.orangList.push({ r, c, warning: false });
+      const c = 4 + Math.floor(Math.random() * (COLS - 4));
+      if (this.grid[r][c].state === 'forest' && !this._orangoEm(r, c)) {
+        this.orangos.push({ r, c, perigo: false });
       }
     }
   }
 
-  /* ─── TIMERS ─────────────────────────────────────── */
-  startTimers() {
-    // Inicia/reinicia os timers de fogo e de resíduos com os params da onda atual
-    this._applyWaveTimers();
+  // A base calcula a célula pelo canvas.width, que está na densidade da tela.
+  // Aqui a geometria sai de this.W e this.H, em _calcularGeometria.
+  _syncCellSize() {}
 
-    // Vento e orangotango são globais (não param durante a pausa)
-    if (!this._windInterval) {
-      this._windInterval = this._setInterval(() => {
-        if (!this.gameActive) return;
-        this.windDir = WIND_DIRS[Math.floor(Math.random() * WIND_DIRS.length)];
-        this.hud.setText('wind', this.windDir.label);
-        this._spawnFloat(this.canvas.width / 2, 28, `🌬️ Vento ${this.windDir.label}`, '#4dd0e1', 13);
-      }, WIND_INTERVAL);
+  _largarResiduo(r, c) {
+    const cell = this.grid[r][c];
+    cell.state = 'trash';
+    cell.residuo = sortear(RESIDUOS);
+  }
+
+  _orangoEm(r, c) {
+    return this.orangos.find((o) => o.r === r && o.c === c) ?? null;
+  }
+
+  _vizinhoEmChamas(r, c) {
+    return ORTO.some(({ dr, dc }) => this._isValidCell(r + dr, c + dc)
+      && this.grid[r + dr][c + dc].state === 'burning');
+  }
+
+  _alagada(cell) {
+    return cell.alagadaAte > this.agora();
+  }
+
+  _podeQueimar(cell) {
+    if (this._alagada(cell)) return false;
+    if (cell.state === 'wet') return cell.molhadaAte <= this.agora();
+    return cell.state === 'forest' || cell.state === 'trash' || cell.state === 'seed';
+  }
+
+  // O fogo anda de uma célula para a vizinha na direção (dr, dc). Só o lado
+  // para onde o vento sopra ganha a ajuda.
+  _aFavorDoVento(dr, dc) {
+    return dc * this.vento.dx + dr * this.vento.dy > 0;
+  }
+
+  _florestaDePe() {
+    const dePe = this.countCells((cell) => cell.state === 'forest' || cell.state === 'wet' || cell.state === 'seed');
+    return Math.round((dePe / (ROWS * COLS)) * 100);
+  }
+
+  /* ── Encaixe na tela ────────────────────────────────────────────── */
+  // Coordenadas de tela: linha e coluna como aparecem. De pé, a grade é
+  // desenhada transposta, e o fogo entra por cima em vez de pela esquerda.
+  _naTela(r, c) {
+    return this.transposto ? { lin: c, col: r } : { lin: r, col: c };
+  }
+
+  _daTela(lin, col) {
+    return this.transposto ? { r: col, c: lin } : { r: lin, c: col };
+  }
+
+  _calcularGeometria() {
+    const { W, H } = this;
+    this.transposto = H > W;
+    const linhas  = this.transposto ? COLS : ROWS;
+    const colunas = this.transposto ? ROWS : COLS;
+    const lado    = Math.floor(Math.min(W / colunas, H / linhas));
+    this.geo = {
+      linhas,
+      colunas,
+      lado,
+      ox: Math.floor((W - lado * colunas) / 2),
+      oy: Math.floor((H - lado * linhas) / 2),
+      texto: Math.round(Math.max(13, Math.min(20, lado * 0.26))),
+    };
+    this.cellW = this.cellH = lado;
+  }
+
+  _celulaNaTela(r, c) {
+    const { lin, col } = this._naTela(r, c);
+    const { ox, oy, lado } = this.geo;
+    return { x: ox + col * lado, y: oy + lin * lado, lado };
+  }
+
+  _centro(r, c) {
+    const { x, y, lado } = this._celulaNaTela(r, c);
+    return { x: x + lado / 2, y: y + lado / 2 };
+  }
+
+  aoRedimensionar() {
+    this._calcularGeometria();
+    this._posicionarCelulas();
+    this._mostrarVento();
+    this.raiz.dataset.orientacao = this.transposto ? 'de-pe' : 'deitada';
+    const { lin, col } = this._naTela(this.cursor.r, this.cursor.c);
+    this.raiz.dataset.cursor = `${lin},${col}`;
+  }
+
+  /* ── Células: botões por cima do desenho ────────────────────────── */
+  // Cada célula é um <button> transparente: toque, clique, teclado e leitor
+  // de tela sem depender de acertar um ponto do canvas. Só a célula do
+  // cursor entra no Tab; as setas levam o cursor pela grade.
+  _montarCelulas() {
+    const grupo = this.container.querySelector('.m4-celulas');
+    this.botoesCelula = [];
+    for (let r = 0; r < ROWS; r++) {
+      const linha = [];
+      for (let c = 0; c < COLS; c++) {
+        const botao = document.createElement('button');
+        botao.type = 'button';
+        botao.className = 'm4-celula';
+        botao.tabIndex = -1;
+        botao.addEventListener('click', () => {
+          this._moverCursorPara(r, c, false);
+          this._agir(r, c);
+        });
+        botao.addEventListener('focus', () => {
+          this.emFoco = { r, c };
+          this._moverCursorPara(r, c, false);
+        });
+        botao.addEventListener('blur', () => { this.emFoco = null; });
+        botao.addEventListener('pointerenter', () => { this.emFoco = { r, c }; });
+        botao.addEventListener('pointerleave', () => {
+          if (this.emFoco?.r === r && this.emFoco?.c === c) this.emFoco = null;
+        });
+        botao._descricao = '';
+        linha.push(botao);
+        grupo.append(botao);
+      }
+      this.botoesCelula.push(linha);
     }
-    if (!this._orangInterval) {
-      this._orangInterval = this._setInterval(() => {
-        if (!this.gameActive) return;
-        this.moveOrang();
-      }, ORANG_INTERVAL);
-    }
+    this._moverCursorPara(this.cursor.r, this.cursor.c, false);
   }
 
-  _applyWaveTimers() {
-    const def = this.waves.currentDef;
-    this._startFireSpread(def.fireInterval);
-    this._startFireSpawn(def.spawnInterval, def.spawnCount);
-    this._startTrashSpawn(def.trashInterval);
-  }
-
-  _stopTimers() {
-    this._clearInterval(this._fireInterval);
-    this._clearInterval(this._fireSpawnInterval);
-    this._clearInterval(this._trashSpawnInterval);
-    this._fireInterval = this._fireSpawnInterval = this._trashSpawnInterval = null;
-  }
-
-  _startFireSpread(interval) {
-    this._clearInterval(this._fireInterval);
-    this._fireInterval = this._setInterval(() => {
-      if (!this.gameActive) return;
-      this.spreadFire();
-      this.checkSeedRegen();
-      this.checkFloodExpiry();
-    }, interval);
-  }
-
-  _startFireSpawn(interval, count) {
-    this._clearInterval(this._fireSpawnInterval);
-    this._fireSpawnInterval = this._setInterval(() => {
-      if (!this.gameActive) return;
-      const candidates = [];
-      for (let r = 0; r < ROWS; r++)
-        for (let c = 0; c < Math.ceil(COLS * 0.45); c++)
-          if (this.grid[r][c].state === 'forest' || this.grid[r][c].state === 'trash')
-            candidates.push({ r, c });
-      for (let i = 0; i < count && candidates.length; i++) {
-        const idx = Math.floor(Math.random() * candidates.length);
-        const { r, c } = candidates.splice(idx, 1)[0];
-        this.grid[r][c].state = 'burning';
-      }
-    }, interval);
-  }
-
-  _startTrashSpawn(interval) {
-    this._clearInterval(this._trashSpawnInterval);
-    this._trashSpawnInterval = this._setInterval(() => {
-      if (!this.gameActive) return;
-      const r = Math.floor(Math.random() * ROWS);
-      const c = 1 + Math.floor(Math.random() * (COLS - 1));
-      if (this.grid[r][c].state === 'forest') {
-        this.grid[r][c].state      = 'trash';
-        this.grid[r][c].trashEmoji = TRASH_EMOJIS[Math.floor(Math.random() * TRASH_EMOJIS.length)];
-      }
-    }, interval);
-  }
-
-  /* ─── TEMPESTADE ─────────────────────────────────── */
-  _triggerStorm() {
-    // Centro aleatório da tempestade
-    const cr = Math.floor(Math.random() * ROWS);
-    const cc = Math.floor(Math.random() * COLS);
-    let extinguished = 0;
-
-    for (let dr = -2; dr <= 2; dr++) {
-      for (let dc = -2; dc <= 2; dc++) {
-        const nr = cr + dr, nc = cc + dc;
-        if (!this._isValidCell(nr, nc)) continue;
-        const cell = this.grid[nr][nc];
-        if (cell.state === 'burning') {
-          cell.state     = 'wet';
-          cell.wetUntil  = this.agora() + WET_DURATION;
-          extinguished++;
-        }
-        // Alagamento: bloqueia fogo por 8s
-        if (cell.state !== 'burned') {
-          cell.floodUntil = this.agora() + 8000;
-        }
-      }
-    }
-
-    const { x, y } = this._getCellCenter(cr, cc);
-    this._spawnFloat(x, y - 20, `⚡ Tempestade! −${extinguished} fogos`, '#4dd0e1', 16);
-    this.particles.spawnBurst(x, y, '#4dd0e1', 20, 0.05);
-  }
-
-  checkFloodExpiry() {
-    const now = this.agora();
-    this.forEachCell((cell) => {
-      if (cell.floodUntil > 0 && now >= cell.floodUntil) {
-        cell.floodUntil = 0;
-        // se saiu do alagamento e estava molhado, vira floresta
-        if (cell.state === 'wet' && now >= cell.wetUntil) cell.state = 'forest';
-      }
-    });
-  }
-
-  /* ─── FIRE ───────────────────────────────────────── */
-  spawnFireWave() {
-    let ignited = 0;
-    for (let i = 0; i < 2; i++) {
-      const r    = Math.floor(Math.random() * ROWS);
-      const cell = this.grid[r][0];
-      if (cell.state !== 'burning' && cell.state !== 'burned' && cell.state !== 'firebreak') {
-        cell.state = 'burning';
-        ignited++;
-      }
-    }
-    if (ignited === 0)
-      this._spawnFloat(this.canvas.width / 2, this.canvas.height / 2 - 20,
-        '🔥 Novo incêndio!', '#ff6b35', 15);
-  }
-
-  spreadFire() {
-    const now      = this.agora();
-    const toIgnite = [];
-    const nbs      = [{ dx:-1,dy:0 },{ dx:1,dy:0 },{ dx:0,dy:-1 },{ dx:0,dy:1 }];
-
+  _posicionarCelulas() {
+    if (!this.botoesCelula || !this.geo) return;
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
-        if (this.grid[r][c].state !== 'burning') continue;
-        for (const nb of nbs) {
-          const nr = r + nb.dy, nc = c + nb.dx;
-          if (!this._isValidCell(nr, nc)) continue;
-          const target = this.grid[nr][nc];
-          if (['burned','burning','firebreak'].includes(target.state)) continue;
-          if (target.floodUntil > now) continue;
-          if (target.state === 'wet' && now < target.wetUntil) continue;
-
-          const base = this.waves.currentDef?.spreadChance ?? 0.20;
-          let chance = base;
-          if (target.state === 'trash') chance += 0.15;
-          if (this.hasNeighborMatching(nr, nc, 'trash', DIRS_8)) chance += 0.10;
-          if (nb.dx === this.windDir.dx || nb.dy === this.windDir.dy) chance += 0.20;
-
-          if (Math.random() < Math.min(chance, 0.92))
-            toIgnite.push({ r: nr, c: nc });
-        }
+        const { x, y, lado } = this._celulaNaTela(r, c);
+        const { lin, col } = this._naTela(r, c);
+        const botao = this.botoesCelula[r][c];
+        Object.assign(botao.style, { left: `${x}px`, top: `${y}px`, width: `${lado}px`, height: `${lado}px` });
+        botao.dataset.linha = String(lin);
+        botao.dataset.coluna = String(col);
+        // A posição na tela mudou: o rótulo para leitor de tela também.
+        botao._descricao = '';
       }
     }
-
-    for (const { r, c } of toIgnite) {
-      const cell = this.grid[r][c];
-      if (cell.hasOrang) { this.orangHit(r, c); return; }
-      cell.state = 'burning';
-    }
-
-    for (let r = 0; r < ROWS; r++)
-      for (let c = 0; c < COLS; c++)
-        if (this.grid[r][c].state === 'burning' && Math.random() < 0.10)
-          this.grid[r][c].state = 'burned';
-
-    if (this.countCells('burning') === 0) this.spawnFireWave();
-    if (this.getCellFraction('burned') >= 0.80) this.endGame(false);
+    this._sincronizarCelulas();
   }
 
-  /* ─── SEED REGEN ─────────────────────────────────── */
-  checkSeedRegen() {
-    const now = this.agora();
+  _sincronizarCelulas() {
+    if (!this.botoesCelula || !this.grid.length) return;
+    const agora = this.agora();
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const cell = this.grid[r][c];
-        if (cell.state !== 'seed' || now < cell.seedUntil) continue;
-        const burned = this.getNeighbors(r, c).filter(n => n.cell.state === 'burned');
-        if (burned.length > 0) {
-          const pick = burned[Math.floor(Math.random() * burned.length)];
-          this.grid[pick.r][pick.c].state = 'forest';
-          this.score.add(15);
-          const { x, y } = this._getCellCenter(pick.r, pick.c);
-          this._spawnFloat(x, y, '+15 🌱 Regenerou!', '#7df0c8');
-        }
-        cell.seedUntil = now + SEED_REGEN_TIME;
+        const orango = this._orangoEm(r, c);
+        let texto = {
+          forest: 'mata', trash: `resíduo, ${cell.residuo?.nome}`, burning: cell.residuo ? 'fogo com resíduo' : 'fogo',
+          burned: 'queimada', wet: 'mata molhada', seed: 'muda', firebreak: 'barreira',
+        }[cell.state];
+        if (cell.alagadaAte > agora) texto += ', alagada';
+        if (orango) texto += orango.perigo ? ', orangotango em perigo' : ', orangotango';
+        const botao = this.botoesCelula[r][c];
+        if (botao._descricao === texto) continue;
+        botao._descricao = texto;
+        botao.dataset.estado = NOME_ESTADO[cell.state];
+        if (orango) botao.dataset.orangotango = orango.perigo ? 'perigo' : 'sim';
+        else delete botao.dataset.orangotango;
+        const { lin, col } = this._naTela(r, c);
+        botao.setAttribute('aria-label', `Linha ${lin + 1}, coluna ${col + 1}: ${texto}`);
       }
     }
   }
 
-  /* ─── ORANGUTANS ─────────────────────────────────── */
-  moveOrang() {
-    const dirs = [{dr:-1,dc:0},{dr:1,dc:0},{dr:0,dc:-1},{dr:0,dc:1}];
-    for (const orang of this.orangList) {
-      const { r, c } = orang;
-      const safe = dirs
-        .map(d => ({ r:r+d.dr, c:c+d.dc }))
-        .filter(n => this._isValidCell(n.r, n.c))
-        .filter(n => ['forest','seed','wet','trash'].includes(this.grid[n.r][n.c].state)
-          && !this.grid[n.r][n.c].hasOrang);
-      if (!safe.length) continue;
-      const next = safe[Math.floor(Math.random() * safe.length)];
-      this.grid[r][c].hasOrang            = false;
-      this.grid[next.r][next.c].hasOrang  = true;
-      orang.r = next.r; orang.c = next.c;
-      orang.warning = dirs.some(d => {
-        const nr = next.r+d.dr, nc = next.c+d.dc;
-        return this._isValidCell(nr, nc) && this.grid[nr][nc].state === 'burning';
-      });
+  _moverCursorPara(r, c, focar) {
+    const antigo = this.botoesCelula?.[this.cursor.r]?.[this.cursor.c];
+    if (antigo) antigo.tabIndex = -1;
+    this.cursor = { r, c };
+    const novo = this.botoesCelula?.[r]?.[c];
+    if (!novo) return;
+    novo.tabIndex = 0;
+    const { lin, col } = this._naTela(r, c);
+    this.raiz.dataset.cursor = `${lin},${col}`;
+    if (focar && document.activeElement !== novo) novo.focus({ preventScroll: true });
+  }
+
+  /* ── Teclado ────────────────────────────────────────────────────── */
+  _tecla(e) {
+    if (!this.gameActive || this.pausado) return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const alvo = e.target;
+    const elemento = alvo instanceof HTMLElement ? alvo : null;
+    if (elemento && (elemento.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(elemento.tagName))) return;
+
+    const ferramenta = FERRAMENTAS.find((t) => t.key === e.key);
+    if (ferramenta) {
+      e.preventDefault();
+      if (!e.repeat) this._escolherFerramenta(ferramenta.id);
+      return;
+    }
+    if (e.key === 'h' || e.key === 'H') {
+      if (e.repeat) return;
+      this.mapaDeRisco = !this.mapaDeRisco;
+      this.hud.anunciar(this.mapaDeRisco ? 'Mapa de risco ligado.' : 'Mapa de risco desligado.');
+      return;
+    }
+    const seta = SETAS[e.key];
+    if (seta) {
+      e.preventDefault();
+      // Fora da grade, a primeira seta só traz o foco de volta ao cursor.
+      const naGrade = elemento?.classList.contains('m4-celula');
+      const atual = this._naTela(this.cursor.r, this.cursor.c);
+      const lin = naGrade ? Math.min(Math.max(atual.lin + seta[0], 0), this.geo.linhas - 1) : atual.lin;
+      const col = naGrade ? Math.min(Math.max(atual.col + seta[1], 0), this.geo.colunas - 1) : atual.col;
+      const { r, c } = this._daTela(lin, col);
+      this._moverCursorPara(r, c, true);
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      // Num botão (célula, ferramenta, barra do shell), o próprio botão responde.
+      if (elemento?.tagName === 'BUTTON') return;
+      e.preventDefault();
+      if (e.repeat) return;
+      this._moverCursorPara(this.cursor.r, this.cursor.c, true);
+      this._agir(this.cursor.r, this.cursor.c);
     }
   }
 
-  orangHit(r, c) {
-    this.orangList = this.orangList.filter(o => !(o.r === r && o.c === c));
-    this.grid[r][c].hasOrang = false;
-    const dead = this.lives.lose();
-    this.missions.notifyLifeLost();
-    const { x, y } = this._getCellCenter(r, c);
-    this._spawnFloat(x, y, '🦧 Nooo! −1 ❤️', '#ff6b6b', 15);
-    if (dead) this.endGame(false, true);
+  /* ── Ações do jogador ───────────────────────────────────────────── */
+  _agir(r, c) {
+    if (!this.gameActive || this.pausado) return;
+    const ferramenta = this.tools.getActive()?.id;
+    if (ferramenta === 'balde') this._usarBalde(r, c);
+    else if (ferramenta === 'barreira') this._usarBarreira(r, c);
+    else if (ferramenta === 'fertilizante') this._usarFertilizante(r, c);
+    else this._usarMao(r, c);
+    this._mudou();
   }
 
-  /* Resgate ativo: clica no orang em perigo e move para segurança */
-  rescueOrang(r, c) {
-    const orang = this.orangList.find(o => o.r === r && o.c === c && o.warning);
-    if (!orang) return false;
+  _usarMao(r, c) {
+    const cell = this.grid[r][c];
+    const { x, y } = this._centro(r, c);
+    const orango = this._orangoEm(r, c);
 
-    const dirs = [{dr:-1,dc:0},{dr:1,dc:0},{dr:0,dc:-1},{dr:0,dc:1},
-                  {dr:-2,dc:0},{dr:2,dc:0},{dr:0,dc:-2},{dr:0,dc:2}];
-    const safe = dirs
-      .map(d => ({ r:r+d.dr, c:c+d.dc }))
-      .filter(n => this._isValidCell(n.r, n.c))
-      .filter(n => ['forest','seed'].includes(this.grid[n.r][n.c].state)
-        && !this.grid[n.r][n.c].hasOrang);
+    if (orango?.perigo && this._resgatar(orango)) return;
 
-    if (!safe.length) return false;
+    if (cell.state === 'burning') {
+      this._apagar(cell);
+      this.apagados++;
+      this.score.add(PONTOS.apagar);
+      this._flutuar(x, y, 'Apagado! +10', '#7fdcff');
+      this.hud.anunciar('Fogo apagado.');
+    } else if (cell.state === 'trash') {
+      const nome = cell.residuo?.nome ?? 'resíduo';
+      cell.state = 'forest';
+      cell.residuo = null;
+      this.recolhidos++;
+      this.paraBalde++;
+      this.score.add(PONTOS.recolher);
+      this._flutuar(x, y, 'Resíduo recolhido! +5', '#b9f6ca');
+      if (!this.movimentoReduzido) this.parts.spawnRadial(x, y, '#b9f6ca', 8, 1.5, 3, 2, 4);
+      let aviso = `Resíduo recolhido: ${nome}. Menos combustível para o fogo.`;
+      if (this.paraBalde >= RESIDUOS_POR_BALDE) {
+        this.paraBalde = 0;
+        if (this.tools.getQuantity('balde') < FERRAMENTAS[1].maxQuantity) {
+          this.tools.addQuantity('balde', 1);
+          this._flutuar(x, y + this.geo.texto * 1.4, '+1 balde', '#7fdcff');
+          aviso += ' Ganhou mais um balde.';
+        }
+      }
+      this.hud.anunciar(aviso);
+    } else if (orango) {
+      this._flutuar(x, y, 'Orangotango a salvo', '#e0f4e0');
+    } else {
+      this._flutuar(x, y, 'Nada aqui', 'rgba(255,255,255,0.85)');
+    }
+  }
 
-    const dest = safe[0];
-    this.grid[r][c].hasOrang           = false;
-    this.grid[dest.r][dest.c].hasOrang = true;
-    orang.r = dest.r; orang.c = dest.c; orang.warning = false;
+  _apagar(cell) {
+    cell.state = 'wet';
+    cell.residuo = null;
+    cell.molhadaAte = this.agora() + MOLHADA_MS;
+  }
 
-    this.score.add(20);
-    const { x, y } = this._getCellCenter(r, c);
-    this._spawnFloat(x, y, '🦧 Resgatado! +20', '#7df0c8', 15);
-    this.missions.notifyAction('rescue_orang');
+  _usarBalde(r, c) {
+    const { x, y } = this._centro(r, c);
+    if (!this.tools.canUse()) {
+      this._flutuar(x, y, 'O balde acabou', '#ff8a80');
+      this._voltarParaMao('balde');
+      return;
+    }
+    const alvos = [];
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (this._isValidCell(r + dr, c + dc) && this.grid[r + dr][c + dc].state === 'burning') {
+          alvos.push(this.grid[r + dr][c + dc]);
+        }
+      }
+    }
+    if (!alvos.length) {
+      this._flutuar(x, y, 'Sem fogo aqui', '#7fdcff');
+      this.hud.anunciar('O balde só gasta onde tem fogo.');
+      return;
+    }
+    this.tools.use();
+    for (const cell of alvos) {
+      this._apagar(cell);
+      cell.molhadaAte += 2000;
+    }
+    this.apagados += alvos.length;
+    this.score.add(alvos.length * PONTOS.balde);
+    const frase = `Balde: ${alvos.length} ${alvos.length === 1 ? 'foco apagado' : 'focos apagados'}`;
+    this._flutuar(x, y, frase, '#7fdcff');
+    if (!this.movimentoReduzido) this.parts.spawnBurst(x, y, '#4dd0e1', 14, 0.1);
+    this.hud.anunciar(`${frase}.`);
+    this._voltarParaMao('balde');
+  }
+
+  // Barreira é chão limpo: segura o fogo, mas não é floresta e não dá ponto.
+  _usarBarreira(r, c) {
+    const cell = this.grid[r][c];
+    const { x, y } = this._centro(r, c);
+    let recusa = null;
+    if (!this.tools.canUse()) recusa = 'As barreiras acabaram';
+    else if (cell.state === 'burning') recusa = 'Apague o fogo primeiro';
+    else if (cell.state === 'trash') recusa = 'Recolha o resíduo primeiro';
+    else if (cell.state === 'firebreak') recusa = 'Já tem barreira aqui';
+    else if (cell.state === 'burned') recusa = 'Aqui já queimou';
+    else if (this._orangoEm(r, c)) recusa = 'Tem um orangotango aqui';
+    if (recusa) {
+      this._flutuar(x, y, recusa, '#ffcc80');
+      this.hud.anunciar(`${recusa}.`);
+      this._voltarParaMao('barreira');
+      return;
+    }
+    this.tools.use();
+    cell.state = 'firebreak';
+    this._flutuar(x, y, 'Barreira pronta', '#d1c4e9');
+    const resto = this.tools.getQuantity('barreira');
+    this.hud.anunciar(`Barreira pronta: o fogo não passa por ela. ${resto === 1 ? 'Resta 1' : `Restam ${resto}`}.`);
+    this._voltarParaMao('barreira');
+  }
+
+  _usarFertilizante(r, c) {
+    const cell = this.grid[r][c];
+    const { x, y } = this._centro(r, c);
+    if (!this.tools.canUse()) {
+      this._flutuar(x, y, 'O fertilizante acabou', '#ff8a80');
+      this._voltarParaMao('fertilizante');
+      return;
+    }
+    if (cell.state !== 'burned' && cell.state !== 'seed') {
+      this._flutuar(x, y, 'Use na terra queimada', '#b9f6ca');
+      this.hud.anunciar('O fertilizante vai na terra queimada.');
+      return;
+    }
+    this.tools.use();
+    if (cell.state === 'burned') {
+      cell.state = 'seed';
+      cell.sementeAte = this.agora() + Math.round(SEMENTE_MS * 0.4);
+    } else {
+      cell.sementeAte = this.agora() + 2000;
+    }
+    this.score.add(PONTOS.fertilizar);
+    this._flutuar(x, y, 'Muda plantada', '#b9f6ca');
+    this.hud.anunciar('Muda plantada. Ela vai recuperar a terra queimada ao lado.');
+    this._voltarParaMao('fertilizante');
+  }
+
+  /* ── Fogo ───────────────────────────────────────────────────────── */
+  _espalharFogo() {
+    const def = this.waves.currentDef;
+    const emChamas = [];
+    this.forEachCell((cell, r, c) => { if (cell.state === 'burning') emChamas.push({ r, c }); });
+
+    const alvos = new Map();
+    for (const { r, c } of emChamas) {
+      for (const { dr, dc } of ORTO) {
+        const nr = r + dr, nc = c + dc;
+        if (!this._isValidCell(nr, nc)) continue;
+        const alvo = this.grid[nr][nc];
+        if (!this._podeQueimar(alvo)) continue;
+        let chance = def.espalha;
+        if (alvo.state === 'trash') chance += 0.15;
+        if (this.hasNeighborMatching(nr, nc, 'trash', DIRS_8)) chance += 0.10;
+        if (this._aFavorDoVento(dr, dc)) chance += 0.20;
+        if (Math.random() < Math.min(chance, 0.92)) alvos.set(nr * COLS + nc, { r: nr, c: nc });
+      }
+    }
+
+    // O que já queimava pode virar cinza; o que pegou agora, ainda não.
+    for (const { r, c } of emChamas) {
+      if (Math.random() < 0.10) {
+        this.grid[r][c].state = 'burned';
+        this.grid[r][c].residuo = null;
+      }
+    }
+    // Um orangotango atingido não interrompe o resto do tique.
+    for (const { r, c } of alvos.values()) this._acender(r, c);
+    this._mudou();
+  }
+
+  _novosFocos(quantos) {
+    const candidatos = [];
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < 4; c++) {
+        const cell = this.grid[r][c];
+        // Foco novo não nasce em cima de orangotango.
+        if ((cell.state === 'forest' || cell.state === 'trash') && !this._alagada(cell) && !this._orangoEm(r, c)) {
+          candidatos.push({ r, c });
+        }
+      }
+    }
+    for (let i = 0; i < quantos && candidatos.length; i++) {
+      const { r, c } = candidatos.splice(Math.floor(Math.random() * candidatos.length), 1)[0];
+      this._acender(r, c);
+      const { x, y } = this._centro(r, c);
+      this._flutuar(x, y, 'Foco novo!', '#ffab91');
+    }
+    this._mudou();
+  }
+
+  _acender(r, c) {
+    const cell = this.grid[r][c];
+    if (cell.state === 'trash') {
+      this.queimados++;
+      this._avisarResiduoNoFogo(r, c);
+    } else {
+      cell.residuo = null;
+    }
+    cell.state = 'burning';
+    const orango = this._orangoEm(r, c);
+    if (orango) this._orangoAtingido(orango);
+  }
+
+  // A ligação do jogo com os resíduos, dita por escrito na hora em que acontece.
+  _avisarResiduoNoFogo(r, c) {
+    const { x, y } = this._centro(r, c);
+    this._flutuar(x, y, 'O resíduo alimentou o fogo!', '#ffcc80', true);
+    const agora = this.agora();
+    if (agora - this.ultimoAvisoDeResiduo > 2500) {
+      this.ultimoAvisoDeResiduo = agora;
+      this.hud.anunciar('O fogo pegou num resíduo largado: o resíduo alimentou o fogo.');
+    }
+  }
+
+  _novoResiduo() {
+    const livres = [];
+    this.forEachCell((cell, r, c) => {
+      if (c > 0 && cell.state === 'forest' && !this._alagada(cell)) livres.push({ r, c });
+    });
+    if (!livres.length) return;
+    const { r, c } = sortear(livres);
+    this._largarResiduo(r, c);
+    this._mudou();
+  }
+
+  // Molhada volta a ser mata quando seca; alagada para de proteger; muda
+  // regenera uma queimada vizinha.
+  _conferirPrazos() {
+    const agora = this.agora();
+    let mudou = false;
+    this.forEachCell((cell, r, c) => {
+      if (cell.alagadaAte > 0 && cell.alagadaAte <= agora) {
+        cell.alagadaAte = 0;
+        mudou = true;
+      }
+      if (cell.state === 'wet' && cell.molhadaAte <= agora && cell.alagadaAte <= agora) {
+        cell.state = 'forest';
+        mudou = true;
+      }
+      if (cell.state === 'seed' && cell.sementeAte <= agora) {
+        cell.sementeAte = agora + SEMENTE_MS;
+        const queimadas = this.getNeighbors(r, c).filter((n) => n.cell.state === 'burned');
+        if (queimadas.length) {
+          const escolhida = sortear(queimadas);
+          escolhida.cell.state = 'forest';
+          this.score.add(PONTOS.regenerar);
+          const { x, y } = this._centro(escolhida.r, escolhida.c);
+          this._flutuar(x, y, 'A mata voltou!', '#b9f6ca');
+          mudou = true;
+        }
+      }
+    });
+    if (mudou) this._mudou();
+  }
+
+  _chover() {
+    const cr = Math.floor(Math.random() * ROWS);
+    const cc = Math.floor(Math.random() * COLS);
+    let apagados = 0;
+    const ate = this.agora() + ALAGADA_MS;
+    for (let dr = -2; dr <= 2; dr++) {
+      for (let dc = -2; dc <= 2; dc++) {
+        if (!this._isValidCell(cr + dr, cc + dc)) continue;
+        const cell = this.grid[cr + dr][cc + dc];
+        if (cell.state === 'burning') {
+          this._apagar(cell);
+          apagados++;
+        }
+        if (cell.state !== 'burned' && cell.state !== 'firebreak') cell.alagadaAte = ate;
+      }
+    }
+    const { x, y } = this._centro(cr, cc);
+    const texto = apagados === 1 ? 'Tempestade! 1 foco apagado'
+      : apagados ? `Tempestade! ${apagados} focos apagados` : 'Tempestade!';
+    this._flutuar(x, y, texto, '#7fdcff', true);
+    if (!this.movimentoReduzido) this.parts.spawnBurst(x, y, '#4dd0e1', 20, 0.05);
+    this.hud.anunciar(`${texto}. A área alagada segura o fogo por um tempo.`);
+    this._mudou();
+  }
+
+  _virarVento() {
+    this.vento = sortear(VENTOS);
+    this._mostrarVento();
+    const [seta, sentido] = this._setaDoVento();
+    this._flutuar(this.W / 2, this.geo.oy + this.geo.texto * 1.6, `Vento ${seta}`, '#7fdcff');
+    this.hud.anunciar(`O vento virou: agora sopra ${sentido}.`);
+  }
+
+  _setaDoVento() {
+    const { dx, dy } = this.vento;
+    const [tx, ty] = this.transposto ? [dy, dx] : [dx, dy];
+    return SETA_DO_VENTO[`${tx},${ty}`];
+  }
+
+  _mostrarVento() {
+    if (!this.hud) return;
+    const [seta, sentido] = this._setaDoVento();
+    this.hud.definir('vento', seta);
+    this.raiz.dataset.vento = seta;
+    this.hud.el.querySelector('[data-hud="vento"]')?.setAttribute('aria-label', `Vento ${sentido}`);
+  }
+
+  /* ── Orangotangos ───────────────────────────────────────────────── */
+  _moverOrangos() {
+    for (const orango of this.orangos) {
+      const livres = ORTO
+        .map(({ dr, dc }) => ({ r: orango.r + dr, c: orango.c + dc }))
+        .filter((n) => this._isValidCell(n.r, n.c))
+        .filter((n) => ['forest', 'seed', 'wet', 'trash'].includes(this.grid[n.r][n.c].state)
+          && !this._orangoEm(n.r, n.c));
+      if (!livres.length) continue;
+      const proxima = sortear(livres);
+      orango.r = proxima.r;
+      orango.c = proxima.c;
+    }
+    this._mudou();
+  }
+
+  _orangoAtingido(orango) {
+    this.orangos = this.orangos.filter((o) => o !== orango);
+    const { x, y } = this._centro(orango.r, orango.c);
+    this._flutuar(x, y, 'O fogo alcançou um orangotango', '#ff8a80', true);
+    this.lives.lose();
+    const restam = this.lives.lives;
+    this.hud.anunciar(`O fogo alcançou um orangotango. ${restam === 1 ? 'Resta 1 vida' : `Restam ${restam} vidas`}.`);
+    if (this.lives.isDepleted()) this._encerrar();
+  }
+
+  // Leva o orangotango para a célula segura mais longe do fogo, a até duas casas.
+  _resgatar(orango) {
+    const passos = [...ORTO, { dr: -2, dc: 0 }, { dr: 2, dc: 0 }, { dr: 0, dc: -2 }, { dr: 0, dc: 2 },
+      { dr: -1, dc: -1 }, { dr: -1, dc: 1 }, { dr: 1, dc: -1 }, { dr: 1, dc: 1 }];
+    const fogos = [];
+    this.forEachCell((cell, r, c) => { if (cell.state === 'burning') fogos.push({ r, c }); });
+    const distanciaDoFogo = (r, c) => fogos.reduce((min, f) => Math.min(min, Math.abs(f.r - r) + Math.abs(f.c - c)), 99);
+
+    const destinos = passos
+      .map(({ dr, dc }) => ({ r: orango.r + dr, c: orango.c + dc }))
+      .filter((n) => this._isValidCell(n.r, n.c))
+      .filter((n) => ['forest', 'seed', 'wet'].includes(this.grid[n.r][n.c].state)
+        && !this._orangoEm(n.r, n.c) && !this._vizinhoEmChamas(n.r, n.c))
+      .sort((a, b) => distanciaDoFogo(b.r, b.c) - distanciaDoFogo(a.r, a.c));
+
+    const { x, y } = this._centro(orango.r, orango.c);
+    if (!destinos.length) {
+      this._flutuar(x, y, 'Sem lugar seguro perto', '#ffcc80');
+      this.hud.anunciar('Não há lugar seguro perto. Apague o fogo em volta.');
+      return false;
+    }
+    orango.r = destinos[0].r;
+    orango.c = destinos[0].c;
+    orango.perigo = false;
+    this.resgatados++;
+    this.score.add(PONTOS.resgate);
+    this._flutuar(x, y, 'Orangotango resgatado! +20', '#b9f6ca');
+    this.hud.anunciar('Orangotango resgatado.');
     return true;
   }
 
-  /* ─── CLICK ──────────────────────────────────────── */
-  onCanvasClick(e) {
-    if (!this.gameActive) return;
-    const { x, y }      = this._canvasCoords(e);
-    const { row, col }  = this._gridCoordsFromCanvas(x, y);
-    if (!this._isValidCell(row, col)) return;
-
-    const activeId = this.tools.getActive()?.id;
-
-    if (activeId === 'bucket') {
-      this.useBucket(row, col);
-    } else if (activeId === 'firebreak') {
-      this.useFirebreak(row, col);
-    } else if (activeId === 'fertilizer') {
-      this.useFertilizer(row, col);
-    } else {
-      this.clickCell(row, col);
-    }
-  }
-
-  clickCell(r, c) {
-    const cell = this.grid[r][c];
-    const { x, y } = this._getCellCenter(r, c);
-
-    // Resgate ativo tem prioridade
-    if (cell.hasOrang) {
-      if (this.rescueOrang(r, c)) return;
-    }
-
-    if (cell.state === 'burning') {
-      cell.state    = 'wet';
-      cell.wetUntil = this.agora() + WET_DURATION;
-      this.score.add(10);
-      this.trashCombo = 0;
-      this._spawnFloat(x, y, '+10 💧', '#4dd0e1');
-      this.missions.notifyAction('total_extinguish');
-    } else if (cell.state === 'trash') {
-      cell.state = 'forest';
-      this.score.add(5);
-      this.trashCombo++;
-      this._spawnFloat(x, y, '+5 🗑️', '#7df0c8');
-      this.missions.notifyCatch(true);
-      if (this.trashCombo >= 3) {
-        this.tools.addQuantity('bucket', 1);
-        this.trashCombo = 0;
-        this._spawnFloat(this.canvas.width / 2, 40, '💧 +1 Balde!', '#4dd0e1', 16);
+  // O perigo é recalculado a cada mudança da grade, não só quando o
+  // orangotango anda: fogo que chega acende o aviso, fogo apagado o desliga.
+  _atualizarPerigo() {
+    for (const orango of this.orangos) {
+      const antes = orango.perigo;
+      orango.perigo = this._vizinhoEmChamas(orango.r, orango.c);
+      if (orango.perigo && !antes && this.gameActive) {
+        const { lin, col } = this._naTela(orango.r, orango.c);
+        this.hud.anunciar(`Orangotango em perigo na linha ${lin + 1}, coluna ${col + 1}.`);
       }
     }
   }
 
-  useBucket(r, c) {
-    const { x, y } = this._getCellCenter(r, c);
-    if (!this.tools.canUse()) {
-      this._spawnFloat(x, y, '🪣 Sem água!', '#ff6b6b', 13);
-      return;
-    }
-
-    // Coleta as células em chamas na área 3×3 ANTES de gastar o balde
-    const toWet = [];
-    for (let dr = -1; dr <= 1; dr++)
-      for (let dc = -1; dc <= 1; dc++) {
-        const nr = r+dr, nc = c+dc;
-        if (!this._isValidCell(nr, nc)) continue;
-        if (this.grid[nr][nc].state === 'burning') toWet.push({ r: nr, c: nc });
-      }
-
-    if (toWet.length === 0) {
-      this._spawnFloat(x, y, '💧 Nenhum fogo aqui!', '#4dd0e1', 13);
-      return;
-    }
-
-    this.tools.use();
-    for (const { r: nr, c: nc } of toWet) {
-      this.grid[nr][nc].state    = 'wet';
-      this.grid[nr][nc].wetUntil = this.agora() + WET_DURATION + 2000;
-    }
-    const pts = toWet.length * 12;
-    this.score.add(pts);
-    this._spawnFloat(x, y, `💧 −${toWet.length} fogos +${pts}`, '#4dd0e1', 15);
-    this.particles.spawnBurst(x, y, '#4dd0e1', 14, 0.1);
-
-    for (let i = 0; i < toWet.length; i++) this.missions.notifyAction('total_extinguish');
-
-    if (this.tools.getQuantity('bucket') <= 0) this.tools.select('normal');
+  // Depois de qualquer mudança na grade: perigo dos orangotangos, botões das
+  // células e a meta no HUD.
+  _mudou() {
+    this._atualizarPerigo();
+    this._sincronizarCelulas();
+    const pct = this._florestaDePe();
+    this.hud.objetivo(`Floresta de pé: ${pct}% (meta ${META}%)`);
+    this.hud.progresso(pct / 100);
+    this.raiz.dataset.floresta = String(pct);
+    this.raiz.dataset.meta = pct >= META ? 'ok' : 'abaixo';
   }
 
-  /* Barreira: torna a célula imune a propagação de fogo */
-  useFirebreak(r, c) {
-    const cell = this.grid[r][c];
-    const { x, y } = this._getCellCenter(r, c);
-    if (cell.state === 'burning') {
-      this._spawnFloat(x, y, '🧱 Apague o fogo primeiro!', '#ff9944', 13);
-      return;
-    }
-    if (cell.state === 'firebreak') {
-      this._spawnFloat(x, y, '🧱 Já é barreira!', '#a78bfa', 13);
-      return;
-    }
-    const prev = cell.state;
-    cell.state = 'firebreak';
-    this._spawnFloat(x, y, '🧱 Barreira criada!', '#a78bfa', 14);
-    if (prev === 'forest' || prev === 'trash') this.score.add(3);
-  }
-
-  /* Fertilizante: acelera regeneração de semente ou converte burned → seed */
-  useFertilizer(r, c) {
-    const { x, y } = this._getCellCenter(r, c);
-    if (!this.tools.canUse()) {
-      this._spawnFloat(x, y, '🌱 Sem fertilizante!', '#ff6b6b', 13);
-      return;
-    }
-    const cell = this.grid[r][c];
-    if (!['burned', 'seed'].includes(cell.state)) {
-      this._spawnFloat(x, y, '🌱 Use em terra queimada!', '#7df0c8', 13);
-      return;
-    }
-    this.tools.use();
-
-    if (cell.state === 'burned') {
-      cell.state     = 'seed';
-      cell.seedUntil = this.agora() + Math.round(SEED_REGEN_TIME * 0.4);
-    } else {
-      cell.seedUntil = this.agora() + 2000;
-    }
-    this._spawnFloat(x, y, '🌱 Fertilizado!', '#4cde7f', 14);
-    this.score.add(8);
-
-    if (this.tools.getQuantity('fertilizer') <= 0) this.tools.select('normal');
-  }
-
-  /* ─── GAME LOOP ──────────────────────────────────── */
+  /* ── Laço ───────────────────────────────────────────────────────── */
   update() {
-    this.missions.tick();
-    this.particles.update();
+    this.parts.update();
+    const parado = this.movimentoReduzido;
+    for (const t of this.textos) {
+      if (!parado) t.y -= 0.5;
+      t.vida -= t.longo ? 1 / 150 : 1 / 90;
+    }
+    this.textos = this.textos.filter((t) => t.vida > 0);
   }
 
-  /* ─── DRAW ───────────────────────────────────────── */
+  _flutuar(x, y, texto, cor, longo = false) {
+    if (!this.geo || !this.ctx) return;
+    if (this.textos.length >= 8) this.textos.shift();
+    // Dois avisos no mesmo lugar não ficam um por cima do outro: o novo sobe.
+    const altura = this.geo.texto * 1.35;
+    this.ctx.font = `800 ${this.geo.texto}px ${FONTE}`;
+    const largura = this.ctx.measureText(texto).width;
+    const caixa = (t) => ({ x: t.x - t.largura / 2, y: t.y, w: t.largura });
+    const encosta = (a, b) => Math.abs(a.y - b.y) < altura && a.x < b.x + b.w && b.x < a.x + a.w;
+    const novo = { x, y, largura, texto, cor, vida: 1, longo };
+    for (let i = 0; i < 6 && this.textos.some((t) => encosta(caixa(t), caixa(novo))); i++) {
+      novo.y -= altura;
+    }
+    novo.y = Math.max(novo.y, altura / 2);
+    this.textos.push(novo);
+  }
+
+  _avisoCentral(texto, cor) {
+    if (!this.geo) return;
+    this._flutuar(this.W / 2, this.H / 2, texto, cor, true);
+  }
+
+  /* ── Desenho ────────────────────────────────────────────────────── */
   draw() {
     const ctx = this.ctx;
-    const now = this.agora();
-    const t   = now / 1000;
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    if (!ctx || !this.geo) return;
+    const { W, H } = this;
+    const { lado, texto } = this.geo;
+    const agora = this.agora();
+    const t = agora / 1000;
+    const parado = this.movimentoReduzido;
 
-    // Heatmap de risco de fogo (toggle H)
-    const heatmap = this.showHeatmap ? this._computeHeatmap() : null;
+    ctx.fillStyle = '#0a1a0a';
+    ctx.fillRect(0, 0, W, H);
 
-    // Cor da célula em chamas calculada uma única vez por frame (não por célula)
-    const burningHue  = (20 + Math.sin(t * 4) * 10) | 0;
-    const burningLit  = (35 + Math.sin(t * 3) * 8)  | 0;
-    const burningBase = `hsl(${burningHue},90%,${burningLit}%)`;
-
-    // Tamanho do emoji e helper de desenho são os mesmos para as 91 células:
-    // saem do laço em vez de serem recriados a cada célula, a cada frame.
-    const fs = Math.min(this.cellW, this.cellH) * 0.50;
-    const di = (g, s, dx, dy) => {
-      const sp = emojiSprite(g, s);
-      ctx.drawImage(sp, Math.round(dx - sp.width / 2), Math.round(dy - sp.height / 2));
+    const fs = lado * 0.5;
+    const emoji = (g, tamanho, x, y) => {
+      const sp = emojiSprite(g, tamanho);
+      ctx.drawImage(sp, Math.round(x - sp.width / 2), Math.round(y - sp.height / 2));
     };
+    const risco = this.mapaDeRisco ? this._calcularRisco() : null;
+    const luz = parado ? 38 : (35 + Math.sin(t * 3) * 6) | 0;
+    const corDaChama = `hsl(20,90%,${luz}%)`;
 
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const cell = this.grid[r][c];
-        const x    = c * this.cellW, y = r * this.cellH;
-        const cx   = x + this.cellW / 2, cy = y + this.cellH / 2;
+        const { x, y } = this._celulaNaTela(r, c);
+        const cx = x + lado / 2, cy = y + lado / 2;
 
-        // Burning usa cor base; variação por célula vem do fireAnim no overlay
-        ctx.fillStyle = cell.state === 'burning' ? burningBase : (CELL_BG[cell.state] || CELL_BG.forest);
-        ctx.fillRect(x, y, this.cellW, this.cellH);
-        ctx.globalAlpha = 1;
+        ctx.fillStyle = cell.state === 'burning' ? corDaChama : FUNDO[cell.state];
+        ctx.fillRect(x, y, lado, lado);
 
-        if      (cell.state === 'forest')    { ctx.globalAlpha=0.85; di('🌳', fs, cx, cy); }
-        else if (cell.state === 'seed')      {
-          di('🌱', fs, cx, cy);
-          ctx.globalAlpha=0.25+Math.sin(t*3)*0.15;
-          ctx.strokeStyle='#7df0c8'; ctx.lineWidth=2;
-          ctx.beginPath(); ctx.arc(cx,cy,fs*0.7,0,Math.PI*2); ctx.stroke();
-        }
-        else if (cell.state === 'trash')     { di(cell.trashEmoji, fs, cx, cy); }
-        else if (cell.state === 'burning')   {
-          di('🔥', fs, cx, cy);
-          // Flicker determinístico, sem Math.random() no draw path
-          ctx.globalAlpha = 0.12 + (Math.sin(t * 23.7 + cell.fireAnim * 7.3) * 0.5 + 0.5) * 0.08;
-          ctx.fillStyle='#ff6b00';
-          ctx.fillRect(x, y, this.cellW, this.cellH);
-        }
-        else if (cell.state === 'burned')    { ctx.globalAlpha=0.45; di('🪨', fs, cx, cy); }
-        else if (cell.state === 'wet')       { di('💧', fs, cx, cy); }
-        else if (cell.state === 'firebreak') {
-          ctx.globalAlpha=0.9; di('🧱', fs, cx, cy);
-          ctx.strokeStyle='#a78bfa'; ctx.lineWidth=2; ctx.globalAlpha=0.6;
-          ctx.strokeRect(x+2,y+2,this.cellW-4,this.cellH-4);
-        }
-        else if (cell.state === 'flooded' || cell.floodUntil > now) {
-          di('🌊', fs, cx, cy);
-        }
-        ctx.globalAlpha = 1;
-
-        // Heatmap overlay
-        if (heatmap && heatmap[r]?.[c] > 0) {
-          ctx.save();
-          ctx.globalAlpha = Math.min(0.55, heatmap[r][c] * 0.18);
-          ctx.fillStyle   = '#ff2200';
-          ctx.fillRect(x, y, this.cellW, this.cellH);
-          ctx.restore();
-        }
-
-        // Orangotango
-        if (cell.hasOrang) {
-          const orang = this.orangList.find(o => o.r===r && o.c===c);
-          const warn  = orang?.warning ?? false;
-          ctx.globalAlpha = warn ? (Math.sin(t*8)>0 ? 1 : 0.35) : 1;
-          di('🦧', fs * 0.65, cx + fs*0.28, cy - fs*0.22);
-          if (warn) {
-            ctx.strokeStyle='#ff4444'; ctx.lineWidth=2; ctx.globalAlpha=0.7;
-            ctx.strokeRect(x+2,y+2,this.cellW-4,this.cellH-4);
-            // hint de resgate
-            ctx.font = `${fs*0.28}px sans-serif`; ctx.globalAlpha=0.8;
-            ctx.fillStyle='#fff'; ctx.fillText('clique', cx, cy+fs*0.42);
+        if (cell.state === 'forest') {
+          ctx.globalAlpha = 0.9; emoji('🌳', fs, cx, cy);
+        } else if (cell.state === 'seed') {
+          emoji('🌱', fs, cx, cy);
+        } else if (cell.state === 'trash') {
+          this._desenharResiduo(ctx, cell.residuo, cx, cy, lado * 0.62);
+        } else if (cell.state === 'burning') {
+          // Resíduo pegando fogo fica à vista embaixo da chama.
+          if (cell.residuo) this._desenharResiduo(ctx, cell.residuo, x + lado * 0.3, y + lado * 0.72, lado * 0.38);
+          emoji('🔥', fs, cx, cy - (cell.residuo ? lado * 0.08 : 0));
+          if (!parado) {
+            ctx.globalAlpha = 0.1 + (Math.sin(t * 9 + cell.fase * 7.3) * 0.5 + 0.5) * 0.08;
+            ctx.fillStyle = '#ff6b00';
+            ctx.fillRect(x, y, lado, lado);
           }
+        } else if (cell.state === 'burned') {
+          ctx.globalAlpha = 0.45; emoji('🪨', fs * 0.8, cx, cy);
+        } else if (cell.state === 'wet') {
+          ctx.globalAlpha = 0.75; emoji('🌳', fs * 0.9, cx, cy);
+          ctx.globalAlpha = 1; emoji('💧', fs * 0.5, x + lado * 0.76, y + lado * 0.26);
+        } else if (cell.state === 'firebreak') {
+          emoji('🧱', fs * 0.9, cx, cy);
+          ctx.strokeStyle = '#b39ddb'; ctx.lineWidth = 2; ctx.globalAlpha = 0.8;
+          ctx.strokeRect(x + 3, y + 3, lado - 6, lado - 6);
+        }
+        ctx.globalAlpha = 1;
+
+        if (cell.alagadaAte > agora) {
+          ctx.fillStyle = 'rgba(66, 165, 245, 0.32)';
+          ctx.fillRect(x, y, lado, lado);
+          emoji('🌊', fs * 0.45, x + lado * 0.22, y + lado * 0.24);
+        }
+
+        if (risco && risco[r][c] > 0) {
+          ctx.globalAlpha = Math.min(0.55, risco[r][c] * 0.18);
+          ctx.fillStyle = '#ff2200';
+          ctx.fillRect(x, y, lado, lado);
           ctx.globalAlpha = 1;
         }
       }
     }
 
-    // Grade de células pré-renderizada (uma chamada drawImage vs 91 strokeRects)
-    if (!this._gridLineCanvas) this._preRenderGrid();
-    ctx.drawImage(this._gridLineCanvas, 0, 0);
-
-    // Pausa entre ondas
-    if (this.waves.isInBreak) {
-      const secs = this.waves.breakSecondsLeft;
-      const prog = this.waves.breakProgress;
-      ctx.save();
-      ctx.globalAlpha = 0.55;
-      ctx.fillStyle   = '#000';
-      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle   = '#7df0c8';
-      ctx.font        = `bold ${Math.round(this.canvas.width * 0.042)}px sans-serif`;
-      ctx.textAlign   = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(`Próxima onda em ${secs}s…`, this.canvas.width / 2, this.canvas.height / 2 - 18);
-      // Barra de progresso da pausa
-      const bw = this.canvas.width * 0.5, bh = 8;
-      const bx = (this.canvas.width - bw) / 2, by = this.canvas.height / 2 + 14;
-      ctx.fillStyle = 'rgba(255,255,255,0.15)';
-      ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 4); ctx.fill();
-      ctx.fillStyle = '#7df0c8';
-      ctx.beginPath(); ctx.roundRect(bx, by, bw * prog, bh, 4); ctx.fill();
-      ctx.restore();
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.lineWidth = 1;
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const { x, y } = this._celulaNaTela(r, c);
+        ctx.strokeRect(x + 0.5, y + 0.5, lado - 1, lado - 1);
+      }
     }
 
-    // Aviso de tempestade
-    if (this.stormWarning) {
-      ctx.save();
-      ctx.globalAlpha = 0.5 + Math.sin(t * 8) * 0.3;
-      ctx.fillStyle   = '#ffd600';
-      ctx.fillRect(0, 0, this.canvas.width, 4);
-      ctx.fillRect(0, this.canvas.height - 4, this.canvas.width, 4);
-      ctx.fillStyle    = '#ffd600';
-      ctx.font         = `bold ${Math.round(this.canvas.width * 0.022)}px sans-serif`;
-      ctx.textAlign    = 'center'; ctx.textBaseline = 'top'; ctx.globalAlpha = 0.9;
-      ctx.fillText('⚡ TEMPESTADE SE APROXIMANDO!', this.canvas.width / 2, 8);
-      ctx.restore();
-    }
-
-    // Dificuldade: borda vermelha
-    const burnedPct = this.getCellFraction('burned');
-    const waveIntensity = (this.waves.waveNumber - 1) / Math.max(1, WAVE_DEFS.length - 1);
-    if (burnedPct > 0.35 || waveIntensity > 0.5) {
-      const intensity = Math.max(burnedPct / 0.8, (waveIntensity - 0.5) / 0.5);
-      ctx.save();
-      ctx.globalAlpha = 0.12 + intensity * 0.28; ctx.fillStyle = '#ff2200';
-      ctx.fillRect(0, 0, this.canvas.width, 5);
-      ctx.fillRect(0, this.canvas.height - 5, this.canvas.width, 5);
-      ctx.restore();
-      ctx.save(); ctx.globalAlpha = 0.75; ctx.fillStyle = '#ff4400';
-      ctx.font = `bold ${Math.round(this.canvas.width * 0.020)}px sans-serif`;
-      ctx.textAlign = 'right'; ctx.textBaseline = 'top';
-      ctx.fillText('🔥 MODO DIFÍCIL', this.canvas.width - 8, 8);
-      ctx.restore();
-    }
-
-    // Label de vento
-    ctx.save(); ctx.globalAlpha = 0.65; ctx.fillStyle = '#4dd0e1';
-    ctx.font = `bold ${Math.round(this.canvas.width * 0.022)}px sans-serif`;
-    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    ctx.fillText(`🌬️ ${this.windDir.label}`, 8, 8);
-    ctx.restore();
-
-    // Label heatmap ativo
-    if (this.showHeatmap) {
-      ctx.save(); ctx.globalAlpha = 0.7; ctx.fillStyle = '#ff6b35';
-      ctx.font = `bold ${Math.round(this.canvas.width * 0.018)}px sans-serif`;
-      ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
-      ctx.fillText('🌡️ RISCO DE FOGO', this.canvas.width - 8, this.canvas.height - 8);
-      ctx.restore();
-    }
-
-    this.particles.draw(ctx);
+    this._desenharOrangos(ctx, fs, t, parado);
+    this._desenharAlvoDoBalde(ctx);
+    this._desenharFaixas(ctx, texto, t, parado);
+    this.parts.draw(ctx);
+    this._desenharTextos(ctx, texto);
   }
 
-  /* Calcula risco de fogo por célula (0 = seguro, alto = perigoso) */
-  _computeHeatmap() {
-    const map = Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
-    const nbs = [{ dx:-1,dy:0 },{ dx:1,dy:0 },{ dx:0,dy:-1 },{ dx:0,dy:1 }];
+  _desenharResiduo(ctx, residuo, cx, cy, tamanho) {
+    const img = residuo && this.recursos?.imagem(sprite(residuo.src));
+    if (img) {
+      ctx.drawImage(img, cx - tamanho / 2, cy - tamanho / 2, tamanho, tamanho);
+      return;
+    }
+    const sp = emojiSprite('🥤', tamanho * 0.7);
+    ctx.drawImage(sp, Math.round(cx - sp.width / 2), Math.round(cy - sp.height / 2));
+  }
+
+  _desenharOrangos(ctx, fs, t, parado) {
+    const { lado } = this.geo;
+    for (const orango of this.orangos) {
+      const { x, y } = this._celulaNaTela(orango.r, orango.c);
+      ctx.globalAlpha = orango.perigo && !parado && Math.sin(t * 8) < 0 ? 0.55 : 1;
+      const sp = emojiSprite('🦧', fs * 0.72);
+      ctx.drawImage(sp, Math.round(x + lado * 0.68 - sp.width / 2), Math.round(y + lado * 0.3 - sp.height / 2));
+      ctx.globalAlpha = 1;
+      if (!orango.perigo) continue;
+      // Perigo não depende só da cor: contorno grosso e um "!" no canto.
+      ctx.strokeStyle = '#ff5252';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x + 2.5, y + 2.5, lado - 5, lado - 5);
+      const raio = Math.max(9, lado * 0.15);
+      ctx.fillStyle = '#ff5252';
+      ctx.beginPath();
+      ctx.arc(x + raio + 4, y + raio + 4, raio, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `800 ${Math.max(12, Math.round(raio * 1.5))}px ${FONTE}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', x + raio + 4, y + raio + 5);
+    }
+  }
+
+  _desenharAlvoDoBalde(ctx) {
+    if (!this.emFoco || this.tools.getActive()?.id !== 'balde') return;
+    const { r, c } = this.emFoco;
+    ctx.save();
+    ctx.strokeStyle = '#7fdcff';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (!this._isValidCell(r + dr, c + dc)) continue;
+        const cel = this._celulaNaTela(r + dr, c + dc);
+        ctx.strokeRect(cel.x + 3, cel.y + 3, cel.lado - 6, cel.lado - 6);
+      }
+    }
+    ctx.restore();
+  }
+
+  _desenharFaixas(ctx, texto, t, parado) {
+    const { W } = this;
+    const faixa = (frase, cor, y) => {
+      ctx.save();
+      ctx.font = `700 ${texto}px ${FONTE}`;
+      const largura = Math.min(W - 8, ctx.measureText(frase).width + 24);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+      ctx.beginPath();
+      ctx.roundRect((W - largura) / 2, y, largura, texto + 12, 8);
+      ctx.fill();
+      ctx.fillStyle = cor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(frase, W / 2, y + (texto + 12) / 2, W - 16);
+      ctx.restore();
+    };
+    let y = this.geo.oy + 6;
+    if (this.waves.isInBreak && this.gameActive) {
+      faixa(`Trégua: próxima onda em ${this.waves.breakSecondsLeft} s`, '#b9f6ca', y);
+      y += texto + 18;
+    }
+    if (this.tempestade) {
+      ctx.save();
+      ctx.globalAlpha = parado ? 0.7 : 0.5 + Math.sin(t * 8) * 0.25;
+      ctx.fillStyle = '#ffd600';
+      ctx.fillRect(0, 0, W, 4);
+      ctx.fillRect(0, this.H - 4, W, 4);
+      ctx.restore();
+      faixa('Tempestade chegando!', '#ffd600', y);
+      y += texto + 18;
+    }
+    if (this.mapaDeRisco) faixa('Mapa de risco ligado (H)', '#ffab91', y);
+  }
+
+  _desenharTextos(ctx, tamanho) {
+    const { W } = this;
+    ctx.save();
+    ctx.font = `800 ${tamanho}px ${FONTE}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    for (const t of this.textos) {
+      // O texto não sai pela borda: perto dela, ele desliza para dentro.
+      const meia = Math.min(W / 2 - 4, ctx.measureText(t.texto).width / 2);
+      const x = Math.min(Math.max(t.x, meia + 4), W - meia - 4);
+      ctx.globalAlpha = Math.min(1, t.vida * 2);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+      ctx.lineWidth = 4;
+      ctx.strokeText(t.texto, x, t.y, W - 8);
+      ctx.fillStyle = t.cor;
+      ctx.fillText(t.texto, x, t.y, W - 8);
+    }
+    ctx.restore();
+  }
+
+  // Risco de cada célula pegar fogo no próximo tique (tecla H).
+  _calcularRisco() {
+    const mapa = Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const cell = this.grid[r][c];
-        if (['burned','burning','firebreak'].includes(cell.state)) continue;
-        let risk = 0;
-        for (const nb of nbs) {
-          const nr = r + nb.dy, nc = c + nb.dx;
-          if (!this._isValidCell(nr, nc)) continue;
-          if (this.grid[nr][nc].state === 'burning') {
-            risk += 2;
-            if (nb.dx === this.windDir.dx || nb.dy === this.windDir.dy) risk += 1.5;
-          }
+        if (!this._podeQueimar(cell)) continue;
+        let risco = 0;
+        for (const { dr, dc } of ORTO) {
+          // O fogo viria de (r - dr, c - dc), andando na direção (dr, dc).
+          const nr = r - dr, nc = c - dc;
+          if (!this._isValidCell(nr, nc) || this.grid[nr][nc].state !== 'burning') continue;
+          risco += 2;
+          if (this._aFavorDoVento(dr, dc)) risco += 1.5;
         }
-        if (cell.state === 'trash') risk *= 1.5;
-        map[r][c] = risk;
+        if (cell.state === 'trash') risco *= 1.5;
+        mapa[r][c] = risco;
       }
     }
-    return map;
+    return mapa;
   }
 
-  /* ─── END GAME ───────────────────────────────────── */
-  endGame(_byTimeout = false, byHearts = false) {
+  /* ── Fim de partida ─────────────────────────────────────────────── */
+  endGame() { this._encerrar(); }
+
+  _encerrar() {
     if (!this.gameActive) return;
     this.gameActive = false;
-
     this.timer.stop();
-    this.events.stop();
     this.waves.stop();
-    this._stopTimers();
-    this._clearInterval(this._windInterval);
-    this._clearInterval(this._orangInterval);
-    this._windInterval = this._orangInterval = null;
+    this.events.stop();
+    this._clearAllTimers();
+    this.stopLoop();
+    this.tempestade = false;
+    this.raiz.dataset.estado = 'fim';
+    this._mudou();
+    this.draw();
 
-    const total     = ROWS * COLS;
-    const alive     = this.countCells('forest') + this.countCells('seed')
-            + this.countCells('wet')    + this.countCells('firebreak');
-    const forestPct = Math.round((alive / total) * 100);
-    const bonus     = Math.round(forestPct * 1.5);
-    this.score.add(bonus);
+    const pct      = this._florestaDePe();
+    const semVidas = this.lives.isDepleted();
+    const venceu   = !semVidas && pct >= META;
+    this.score.add(Math.round(pct * 1.5));
+    const pontos   = this.score.score;
+    const recorde  = this.score.saveRecord() && pontos > 0;
+    if (venceu) this._store.setBool('completed', true);
 
-    let medal = '';
-    if      (forestPct >= 80) medal = '🥇 Ouro';
-    else if (forestPct >= 60) medal = '🥈 Prata';
-    else if (forestPct >= 40) medal = '🥉 Bronze';
-
-    const success     = forestPct >= 40 && !byHearts;
-    const isNewRecord = this.score.saveRecord();
-    if (success) this._store.setBool('completed', true);
-
-    const titleText   = byHearts ? '💀 Você Perdeu!' : success ? `🌿 Floresta Salva! ${medal}` : '🔥 A floresta queimou...';
-    const showReplay  = this._store.getBool('completed') || this.isReplay || byHearts;
-    const replayLabel = byHearts ? '🔁 Tentar Novamente' : '🔄 Jogar Novamente';
-
-    const wrapper = this.container.querySelector('.m4-wrap');
-    const overlay = GameOverlay.show(wrapper, {
-      title:      titleText,
-      titleColor: success ? '#7df0c8' : '#ff6b6b',
-      rows: [
-        { html: `<div style="color:#e0f4e0;">Floresta restante: <strong style="color:#7df0c8">${forestPct}%</strong></div>` },
-        { html: `<div style="color:#e0f4e0;">Pontuação: <strong style="color:#ffd600">${this.score.score}</strong></div>` },
+    this.finishGame(venceu, pontos, {
+      titulo: venceu ? 'Floresta de pé!'
+        : semVidas ? 'O fogo alcançou os orangotangos.' : `Só ${pct}% da floresta ficou de pé.`,
+      numeros: [
+        ['Floresta de pé', `${pct}%`],
+        ['Resíduos recolhidos', this.recolhidos],
+        ['Orangotangos a salvo', `${this.orangos.length} de ${ORANGOTANGOS}`],
+        ['Pontos', pontos],
       ],
-      badges: [ GameOverlay.recordBadge(isNewRecord) ],
-      buttons: [
-        ...(showReplay ? [
-          GameOverlay.replayButton('m4-btn-replay', replayLabel,
-            () => { GameOverlay.dismiss(overlay); this.stopLoop(); this.resetAndRestart(); },
-          ),
-        ] : []),
-        GameOverlay.continueButton('m4-btn-continue',
-          success,
-          () => {
-            GameOverlay.dismiss(overlay);
-            this.stopLoop();
-            this.finishGame(success, this.score.score);
-          },
-        ),
-      ],
+      consequencia: this._consequencia(pct),
+      recorde,
     });
   }
 
-  resetAndRestart() {
-    this.events.stop();
-    this.waves.reset();
-    this._stopTimers();
-    this._clearInterval(this._windInterval);
-    this._clearInterval(this._orangInterval);
-    this._windInterval = this._orangInterval = null;
-
-    this.trashCombo      = 0;
-    this.orangList       = [];
-    this.stormWarning    = false;
-    this.showHeatmap     = false;
-    this.isReplay        = true;
-    this._gridLineCanvas = null; // invalida para recriar com dimensões corretas
-
-    this.score.reset();
-    this.lives.reset();
-    this.particles.clear();
-    this.timer.reset();
-    this.tools.reset();
-    this.missions.reset();
-
-    this.hud.setText('score', 0);
-    this.hud.setVisible('bestWrap', this.score.bestScore > 0);
-    this.hud.setText('best', this.score.bestScore);
-    this.canvas.style.cursor = 'crosshair';
-    if (this._bucketEl) this._bucketEl.style.display = 'none';
-
-    // Sincroniza toolbar
-    for (const t of TOOL_DEFS) {
-      const btn = this.container.querySelector(`#m4-tool-${t.id}`);
-      if (btn) btn.classList.toggle('active', t.id === 'normal');
-      const qty = this.container.querySelector(`#m4-qty-${t.id}`);
-      if (qty) qty.textContent = t.quantity;
+  // O que as escolhas desta partida significaram, em uma ou duas frases.
+  _consequencia(pct) {
+    const frases = [];
+    if (this.recolhidos > 0) {
+      frases.push(this.recolhidos === 1
+        ? 'Você recolheu 1 resíduo antes de o fogo chegar nele.'
+        : `Você recolheu ${this.recolhidos} resíduos antes de o fogo chegar neles.`);
     }
-
-    this.initGrid();
-    this.gameActive = true;
-    this.hud.setText('wave', 1);
-    this.timer.start();
-    this.missions.start();
-    this.events.start();
-    this.waves.start();
-    this.startTimers();
-    this.gameLoop();
-  }
-
-  /* ─── Grid overlay pré-renderizado ──────────────── */
-  _preRenderGrid() {
-    const oc  = new OffscreenCanvas(this.canvas.width, this.canvas.height);
-    const c   = oc.getContext('2d');
-    c.strokeStyle = 'rgba(0,0,0,0.18)';
-    c.lineWidth   = 1;
-    for (let r = 0; r < ROWS; r++)
-      for (let col = 0; col < COLS; col++)
-        c.strokeRect(col * this.cellW, r * this.cellH, this.cellW, this.cellH);
-    this._gridLineCanvas = oc;
-  }
-
-  /* ─── Utils ──────────────────────────────────────── */
-  _spawnFloat(x, y, text, color, size = 13) {
-    this.particles.spawnFloat(x, y, text, color, size, -1.3);
+    if (this.queimados > 0) {
+      frases.push(this.queimados === 1
+        ? '1 resíduo ficou na mata e virou combustível para o fogo.'
+        : `${this.queimados} resíduos ficaram na mata e viraram combustível para o fogo.`);
+    }
+    if (!frases.length) frases.push(`A floresta terminou com ${pct}% de pé.`);
+    return frases.join(' ');
   }
 }

@@ -70,9 +70,20 @@ export const JOGOS = Object.freeze({
     titulo: 'Bornéu',
     carregar: () => import('../felipe/modulo4.js'),
     classe: 'Modulo4',
-    resultadoProprio: true,
+    palcoCheio: true,
+    orientacao: 'paisagem',
     objetivo: 'Segure o fogo, recolha os resíduos e resgate os orangotangos.',
-    comoJogar: 'Toque no fogo para apagar e no resíduo para recolher.',
+    comoJogar: 'Toque no fogo para apagar e no resíduo para recolher. No teclado, use as setas, Enter e as teclas de 1 a 4.',
+    demo: {
+      tipo: 'escolher',
+      opcoes: [{ emoji: '🔥' }, { emoji: '🌳' }],
+      certa: 0
+    },
+    aprendizado: {
+      problema: 'Resíduo largado na mata alimenta o fogo: onde ele se acumula, o fogo pega mais fácil e se espalha.',
+      saida: 'Recolher o resíduo e nunca queimá-lo a céu aberto tira combustível do fogo.',
+      ods: [12, 15]
+    },
     carregando: ['Entrando na floresta…', 'Enchendo os baldes…', 'Quase lá…']
   },
   pedro_b_1: {
