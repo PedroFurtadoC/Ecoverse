@@ -7,7 +7,18 @@ async function violacoes(page, seletor) {
   let analise = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']);
   if (seletor) analise = analise.include(seletor);
   const resultado = await analise.exclude('#globe-wrapper canvas').analyze();
-  return resultado.violations.map((v) => `${v.impact}: ${v.id} (${v.nodes.length}) ${v.nodes[0].target.join(' ')}`);
+  return resultado.violations
+    .map((v) => ({ ...v, nodes: v.nodes.filter((no) => !excecao(v.id, no)) }))
+    .filter((v) => v.nodes.length > 0)
+    .map((v) => `${v.impact}: ${v.id} (${v.nodes.length}) ${v.nodes[0].target.join(' ')}`);
+}
+
+// Num globo que gira, dois marcadores podem ficar um em cima do outro, e o
+// axe acusa o espaço entre os alvos (WCAG 2.5.8). O critério aceita isso
+// quando a mesma função tem outro controle na página que cumpre a regra: é
+// a lista de missões do menu, que tem teste próprio de tamanho e teclado.
+function excecao(regra, no) {
+  return regra === 'target-size' && no.target.some((alvo) => String(alvo).includes('.globe-marker'));
 }
 
 const TELAS = [

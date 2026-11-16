@@ -10,8 +10,16 @@ function listaParaOffline() {
     // Depois dos plugins do Vite, que tiram do pacote os pedaços que ficaram vazios.
     enforce: 'post',
     generateBundle(_opcoes, pacote) {
+      // O protótipo do EcoSquad fica de fora: ele só pode ser baixado por
+      // quem ligou a chave, e a lista de offline é baixada por todo mundo.
+      const deFora = new Set();
+      for (const [nome, pedaco] of Object.entries(pacote)) {
+        if (pedaco.type !== 'chunk' || !pedaco.moduleIds.some((id) => id.includes('/modules/squad/painel.js'))) continue;
+        deFora.add(nome);
+        for (const css of pedaco.viteMetadata?.importedCss ?? []) deFora.add(css);
+      }
       const arquivos = Object.keys(pacote)
-        .filter((nome) => /\.(js|css)$/.test(nome))
+        .filter((nome) => /\.(js|css)$/.test(nome) && !deFora.has(nome))
         .sort()
         .map((nome) => `/${nome}`);
       this.emitFile({ type: 'asset', fileName: 'offline.json', source: JSON.stringify({ arquivos }) });

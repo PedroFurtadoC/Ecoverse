@@ -21,6 +21,21 @@ test.describe('sem internet, depois da primeira visita', () => {
     await expect.poll(() => noCache(page, '/assets/triagem-demo-[^/]+[.]js$')).toBe(1);
   });
 
+  test('o protótipo do EcoSquad fica fora do que é guardado para todo mundo', async ({ page }) => {
+    await abrirSite(page);
+    const comOSquad = await page.evaluate(async () => {
+      const { arquivos } = await (await fetch('/offline.json', { cache: 'no-store' })).json();
+      const achados = [];
+      for (const arquivo of arquivos) {
+        const texto = await (await fetch(arquivo)).text();
+        if (texto.includes('ecoverse_squad_aula') || texto.includes('.sq-meta')) achados.push(arquivo);
+      }
+      return { total: arquivos.length, achados };
+    });
+    expect(comOSquad.total).toBeGreaterThan(20);
+    expect(comOSquad.achados).toEqual([]);
+  });
+
   test('o site abre e uma missão roda inteira sem rede', async ({ page, context, erros }) => {
     test.slow();
     erros.tolerar(/ERR_INTERNET_DISCONNECTED|Failed to load resource/);

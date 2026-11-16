@@ -17,6 +17,11 @@ test.describe('lista de missões', () => {
     await expect(itens.nth(2).locator('.missions-list__situacao')).toHaveText('Disponível');
     await expect(itens.nth(3).locator('.missions-list__situacao')).toHaveText('Bloqueada');
     await expect(itens.nth(3)).toHaveAttribute('aria-disabled', 'true');
+    // Cada item tem tamanho de dedo: é a alternativa aos marcadores do globo,
+    // que podem ficar um em cima do outro.
+    for (const caixa of await itens.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))) {
+      expect(caixa).toBeGreaterThanOrEqual(44);
+    }
   });
 
   test('só com o teclado dá para chegar a uma missão do outro lado do globo', async ({ page }) => {
