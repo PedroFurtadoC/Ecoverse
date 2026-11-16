@@ -15,7 +15,7 @@ test.describe('sem internet, depois da primeira visita', () => {
     await abrirSite(page);
     await page.evaluate(() => navigator.serviceWorker.ready);
     await expect.poll(() => noCache(page, '/assets/modulo[1-8]-[^/]+[.]js$'), { timeout: 30_000 }).toBe(8);
-    await expect.poll(() => noCache(page, '/assets/modulo[1-8]-[^/]+[.]css$')).toBe(7);
+    await expect.poll(() => noCache(page, '/assets/modulo[1-8]-[^/]+[.]css$')).toBe(8);
     await expect.poll(() => noCache(page, '/assets/gamekit-[^/]+[.]js$')).toBe(1);
     await expect.poll(() => noCache(page, '/assets/globe-[^/]+[.]js$')).toBe(1);
     await expect.poll(() => noCache(page, '/assets/triagem-demo-[^/]+[.]js$')).toBe(1);

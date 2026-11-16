@@ -3,7 +3,7 @@
 Aplicação single-page sem framework. Vite empacota em ESM. O código é dividido em três camadas:
 
 1. **Estado global** (`src/js/store/`): `state.js` é a única fonte de verdade do progresso do jogador; `events.js` é um event bus simples para desacoplar módulos.
-2. **Módulos de domínio** (`src/js/modules/`): Pomodoro, conquistas, quizzes ODS, roteador de minigames. Cada um expõe um objeto público (ex.: `Pomodoro.init()`, `MiniGames.open(...)`).
+2. **Módulos de domínio** (`src/js/modules/`): Pomodoro, conquistas, quizzes ODS, orquestrador de minigames, biomas (`impacto/`), EcoLab (`ecolab/`) e o protótipo do EcoSquad (`squad/`). Cada um expõe um objeto público (ex.: `Pomodoro.init()`, `MiniGames.open(...)`).
 3. **Apresentação** (`src/js/main.js` + `src/css/`): orquestra DOM, anima HUD, controla o globo, encadeia ações entre módulos via event bus.
 
 Apoio: `src/js/services/` fala com o Supabase (auth, sync), `src/js/utils/` guarda helpers puros usados por mais de um módulo e `src/js/config/data.js` guarda o conteúdo do jogo: missões, conquistas, quizzes, dicas e equipe.
@@ -28,6 +28,8 @@ Apoio: `src/js/services/` fala com o Supabase (auth, sync), `src/js/utils/` guar
 [completeMission]  → credita moedas e impacto, salva, planta árvores, atualiza globo
    ↓
 [checkAchievements]  → desbloqueia conquistas se aplicável
+   ↓
+[cartão de recompensa]  → o que foi ganho, o bioma mudando de etapa e o próximo passo
 ```
 
 Em paralelo, o Pomodoro emite `EVENTS.REWARD` e `EVENTS.POMODORO_COMPLETE`: `main.js` escuta para atualizar HUD e plantar uma árvore aleatória.
@@ -39,6 +41,22 @@ Os oito minigames e a triagem escondida não entram no pacote inicial. `modules/
 A pasta `minigames/shell/` guarda o que é comum: `ciclo.js` (estados), `carregador.js` (recursos, progresso, falha e nova tentativa), `relogio.js` (o tempo da partida, que para na pausa), `registro.js` (uma entrada por jogo), `palco.js` (a interface: carregando, pronto, pausa e erro) e `sprites.js` (endereço dos sprites). O contrato completo está em [`src/js/modules/minigames/README.md`](../src/js/modules/minigames/README.md).
 
 Com um minigame na tela, o globo para de desenhar: ele fica escondido atrás do jogo, e a CPU e a placa de vídeo vão para a partida.
+
+O orquestrador também aceita jogos que não são de missão: `MiniGames.registrar(tipo, definicao)` apresenta um jogo em tempo de execução, com o mesmo formato das entradas do registro. É assim que o EcoLab entra, sem pesar no pacote inicial. A definição pode levar `opcoes`, que o jogo recebe no construtor, e quem abriu a partida recebe de volta `(success, perfect, { pontos })`.
+
+## Biomas (Ecoverse Impact)
+
+`modules/impacto/etapas.js` calcula a etapa de cada bioma, de 0 a 3, só com o que o save já guarda e sincroniza: missão concluída, quiz do ODS ligado à missão com 3 acertos ou mais, e as oito missões concluídas. Não há campo novo no save. `cenas.js` desenha as oito ilustrações em SVG, com as quatro etapas em camadas, e o atributo `data-nivel` decide o que aparece; a transição é do CSS. `painel.js` monta o painel e o cartão de recompensa. As cenas e o painel são baixados só quando alguém abre o painel ou começa uma missão.
+
+O painel avisa que é um retrato do progresso no jogo, não uma medição do lugar de verdade.
+
+## EcoLab
+
+`modules/ecolab/catalogo.js` guarda os nove experimentos e todo o conteúdo deles, com as fontes anotadas no cabeçalho. `experimento.js` é uma classe só, que segue o contrato dos minigames e sabe três mecânicas: classificar, ordenar e decidir. `progresso.js` cuida das estrelas e da ordem em que os experimentos abrem. As estrelas ficam no save local, no campo `ecolab`, e não vão para a nuvem: a tabela de progresso não tem essa coluna, e o EcoLab não mexe em moedas, energia nem ranking.
+
+## EcoSquad (protótipo desligado)
+
+`modules/squad/` é o protótipo de uma proposta de cooperação por turma, descrita em [`ecosquad-proposta.md`](./ecosquad-proposta.md). Ele roda com uma turma de demonstração, não fala com a rede e só aparece para quem abre o site com `?squad=1`. Sem a chave, o item do menu fica escondido, o pacote não é baixado e ele também fica fora da lista que o service worker guarda. A migração do banco está em `supabase/migracoes/ecosquad/`, escrita e não aplicada.
 
 ## Convenções
 
@@ -57,13 +75,16 @@ Com um minigame na tela, o globo para de desenhar: ele fica escondido atrás do 
 
 | Arquivo | gzip | Quando carrega |
 | --- | --- | --- |
-| `index.html` | ~9 KB | sempre |
-| `index.css` | ~11 KB | sempre |
-| chunk do app | ~32 KB | sempre |
+| `index.html` | ~10 KB | sempre |
+| `index.css` | ~13 KB | sempre |
+| chunk do app | ~38 KB | sempre |
 | chunk do Supabase | ~57 KB | depois da tela de carregamento, se o login estiver configurado, para conferir se há sessão |
 | chunk do globo | ~519 KB | durante a tela de carregamento |
-| `gamekit` | ~9 KB | com o primeiro minigame feito em cima dele |
-| chunk de um minigame | 2 a 8 KB, mais o CSS dele | quando o card da missão abre |
+| `gamekit` | ~6 KB | com o primeiro minigame feito em cima dele |
+| chunk de um minigame | 4 a 10 KB, mais o CSS dele | quando o card da missão abre |
+| biomas (cenas e painel) | ~6 KB, mais o CSS | ao abrir o painel ou começar uma missão |
+| EcoLab (catálogo, painel e experimento) | ~13 KB, mais o CSS | ao abrir o laboratório |
+| fonte Outfit | 32 KB (WOFF2, sem gzip) | sempre, do próprio site |
 | sprites de um minigame | 4 a 65 KB cada (WebP) | quando o card da missão abre |
 | foto de uma missão | 75 a 155 KB (JPEG de 840 × 480, sem gzip) | ao abrir o card daquela missão |
 

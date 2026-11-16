@@ -125,6 +125,25 @@ A tela de resultado junta esse resumo com o `aprendizado` do registro (o problem
 
 Quem pediu menos movimento no sistema (`this.movimentoReduzido`) joga sem giros, tremores e piscadas. O jogo é o mesmo; só o enfeite sai.
 
+## Jogo que não é de missão
+
+Os oito jogos das missões ficam no registro fixo (`shell/registro.js`). Um módulo que só é baixado quando usado, como o EcoLab, apresenta os jogos dele em tempo de execução:
+
+```js
+MiniGames.registrar('ecolab_separacao', {
+  titulo: 'Cada um no seu coletor',
+  carregar: () => import('./experimento.js'),
+  classe: 'Experimento',
+  opcoes: { experimento: 'separacao' },   // chega ao jogo no terceiro argumento do construtor
+  palcoCheio: true,
+  objetivo: '…', comoJogar: '…', aprendizado: { problema: '…', saida: '…', ods: [12] }
+});
+
+MiniGames.open('ecolab_separacao', (success, perfect, { pontos }) => { /* pontos é o finalScore da melhor partida vencida */ });
+```
+
+O ciclo de vida, a pausa e a tela de resultado são os mesmos dos jogos das missões.
+
 ## Pausar e sair no meio da partida
 
 No meio da partida, o botão Voltar e o Esc pausam o jogo, e a saída fica na tela de pausa: um esbarrão não joga a partida fora. Trocar de aba ou apagar a tela também pausa, e o jogo espera o jogador voltar. Antes de a partida começar (carregando, pronto ou erro), Voltar e Esc saem direto.
