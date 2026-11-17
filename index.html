@@ -709,7 +709,7 @@
             </button>
 
             <button class="menu-item" data-menu-action="leaderboard">
-              🏆 Ranking da turma
+              🏆 Ranking geral
             </button>
 
             <button class="menu-item" data-menu-action="about">
@@ -728,7 +728,7 @@
             </button>
 
             <button class="menu-item" data-menu-action="edit-nickname" data-auth-state="signed-in" hidden>
-              ✏️ Trocar apelido do ranking
+              ✏️ Trocar apelido
             </button>
 
             <button class="menu-item" data-menu-action="export" data-auth-state="signed-in" hidden>
@@ -795,7 +795,7 @@
                 maxlength="120"
               />
               <label class="auth-label" for="auth-display-name">
-                Como aparece no ranking <span class="auth-label__hint">(opcional)</span>
+                Apelido <span class="auth-label__hint">(opcional)</span>
               </label>
               <input
                 class="auth-input"
@@ -807,7 +807,7 @@
                 maxlength="60"
               />
               <p class="auth-fineprint auth-fineprint--inline">
-                Não é seu nome real, é o apelido que vai aparecer no ranking, que qualquer pessoa pode ver. Em branco, geramos um neutro pra você.
+                Não use seu nome de verdade. O apelido só aparece para outras pessoas se você tiver 18 anos ou mais e pedir para entrar no ranking geral. Em branco, geramos um neutro pra você.
               </p>
               <div class="auth-check">
                 <input type="checkbox" id="auth-consent" name="consent" required />
@@ -823,7 +823,7 @@
               </button>
               <p class="auth-fineprint">
                 O link vale 1 hora e funciona uma vez. Não pedimos CPF nem
-                telefone: só email e (opcional) nome de exibição pro ranking.
+                telefone: só email e, se quiser, um apelido.
               </p>
             </form>
           </div>
@@ -855,7 +855,7 @@
     >
       <div class="modal modal--leaderboard">
         <div class="modal-header">
-          <h2 class="modal-title" id="lb-modal-title">🏆 Ranking da turma</h2>
+          <h2 class="modal-title" id="lb-modal-title">🏆 Ranking geral</h2>
           <button
             class="modal-close"
             data-close="modal-leaderboard"
@@ -876,9 +876,7 @@
           <div class="lb-body" id="lb-body">
             <p class="lb-msg">Carregando ranking…</p>
           </div>
-          <p class="lb-footnote" data-auth-state="signed-out" hidden>
-            Crie sua conta pra aparecer no ranking e disputar com a turma.
-          </p>
+          <div class="lb-adesao" id="lb-adesao" aria-live="polite"></div>
         </div>
       </div>
     </div>
@@ -907,7 +905,7 @@
           <h3>O que coletamos</h3>
           <ul>
             <li><strong>Email</strong>, fornecido por você no cadastro: usado pra autenticar via magic link.</li>
-            <li><strong>Nome de exibição</strong>, opcional, usado no ranking. Deixando em branco, geramos um apelido neutro tipo <strong>Eco-explorador-A4F8</strong>, sorteado a partir do identificador da conta e sem nenhuma relação com o seu email. O ranking é público: qualquer pessoa vê o apelido, as moedas, as missões, as sessões de foco e a última atividade de cada conta.</li>
+            <li><strong>Apelido</strong>, opcional. Deixando em branco, geramos um apelido neutro tipo <strong>Eco-explorador-A4F8</strong>, sorteado a partir do identificador da conta e sem nenhuma relação com o seu email. O apelido só aparece para outras pessoas no ranking geral, e só entra nele quem declara ter 18 anos ou mais e pede para aparecer. De quem está no ranking, qualquer pessoa vê o apelido, as moedas, as missões, as sessões de foco e a última atividade. Dá para sair do ranking a qualquer momento, na própria tela dele.</li>
             <li><strong>Progresso de jogo</strong>: missões concluídas, conquistas, energia, moedas, impacto, quizzes, árvores plantadas, contagem de Pomodoros, melhor sequência e partidas perfeitas.</li>
             <li><strong>Sessões de Pomodoro</strong>: quando cada sessão de foco terminou, a duração e a tarefa anotada (opcional).</li>
             <li><strong>IP e navegador</strong>, automaticamente, pra segurança da sessão.</li>
@@ -915,7 +913,7 @@
           <p>Não pedimos CPF, telefone, endereço, dados financeiros ou qualquer informação sensível.</p>
 
           <h3>Por que coletamos</h3>
-          <p>Pra autenticar você, salvar seu progresso e mostrar o ranking de turma. Não vendemos nem usamos seus dados pra publicidade. Eles passam só pelos serviços que fazem a plataforma funcionar: Supabase (banco e login), Resend (entrega do email com o link) e Vercel (hospedagem do site).</p>
+          <p>Pra autenticar você, salvar seu progresso e, se você pedir, mostrar você no ranking geral. Não vendemos nem usamos seus dados pra publicidade. Eles passam só pelos serviços que fazem a plataforma funcionar: Supabase (banco e login), Resend (entrega do email com o link) e Vercel (hospedagem do site).</p>
 
           <h3>Onde os dados ficam</h3>
           <p>Em servidores Supabase, hospedados pela AWS em us-east-1 (EUA). Essa transferência internacional é autorizada por consentimento explícito no cadastro e por cláusulas contratuais padrão. O email com o link sai pelo Resend, a partir de São Paulo.</p>
@@ -975,7 +973,7 @@
           <p>O Ecoverse é uma plataforma educacional gratuita sobre sustentabilidade e gestão de resíduos, desenvolvida por estudantes da UNAERP como trabalho acadêmico.</p>
 
           <h3>Como funciona</h3>
-          <p>Você pode jogar sem cadastro (progresso fica salvo só neste navegador) ou criar conta com magic link (progresso vai pra nuvem e aparece no ranking de turma). É opcional, e a escolha é sua. Em computador compartilhado, saia da conta ao terminar: com o progresso já salvo na conta, o jogo volta ao começo pra próxima pessoa.</p>
+          <p>Você pode jogar sem cadastro (progresso fica salvo só neste navegador) ou criar conta com magic link (progresso vai pra nuvem; no ranking geral só aparece quem tem 18 anos ou mais e pede). É opcional, e a escolha é sua. Em computador compartilhado, saia da conta ao terminar: com o progresso já salvo na conta, o jogo volta ao começo pra próxima pessoa.</p>
 
           <h3>Conduta</h3>
           <ul>

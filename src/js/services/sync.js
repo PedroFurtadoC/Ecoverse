@@ -212,11 +212,51 @@ export async function unsubscribeProgress() {
 }
 
 // =============================================================
-// Leaderboard via função pública get_leaderboard(period, max_rows).
-// SECURITY DEFINER no banco filtra colunas seguras (sem email) e
-// respeita o período. Pode ser chamada por anon ou authenticated.
+// Ranking geral via get_leaderboard(period, max_rows). No banco, a função
+// devolve só apelido e números, e só de quem pediu para aparecer.
 // period: 'total' (todos os tempos) ou 'month' (ativos no mês corrente).
 // =============================================================
+
+// O ranking por adesão depende da migração 04. Antes dela, get_leaderboard
+// devolve todas as contas: por isso o site pergunta primeiro, e sem a
+// resposta certa não mostra lista nenhuma. A resposta vale pela visita.
+let porAdesao = null;
+export async function rankingPorAdesao() {
+  if (porAdesao === true) return true;
+  const supa = await getSupabase();
+  if (!supa) return false;
+  const { data, error } = await supa.rpc('ranking_por_adesao');
+  porAdesao = !error && data === true;
+  return porAdesao;
+}
+
+export async function estouNoRanking() {
+  const supa = await getSupabase();
+  if (!supa) return false;
+  const { data, error } = await supa.rpc('estou_no_ranking');
+  if (error) throw error;
+  return data === true;
+}
+
+// As duas confirmações (18 anos ou mais, apelido inventado) vão no pedido:
+// o banco recusa a adesão sem elas.
+export async function entrarNoRanking({ maiorDeIdade, apelidoInventado }) {
+  const supa = await getSupabase();
+  if (!supa) throw new Error('sem conexão com a nuvem');
+  const { error } = await supa.rpc('entrar_no_ranking', {
+    maior_de_idade: maiorDeIdade === true,
+    apelido_inventado: apelidoInventado === true
+  });
+  if (error) throw error;
+}
+
+export async function sairDoRanking() {
+  const supa = await getSupabase();
+  if (!supa) throw new Error('sem conexão com a nuvem');
+  const { error } = await supa.rpc('sair_do_ranking');
+  if (error) throw error;
+}
+
 export async function getLeaderboard({ period = 'total', limit = 50 } = {}) {
   const supa = await getSupabase();
   if (!supa) return [];

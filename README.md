@@ -38,7 +38,7 @@ npm run preview     # serve dist/ localmente
 - **Pomodoro** integrado: sessões de 25/5/15 minutos geram energia, que libera as missões, e moedas.
 - **Quizzes ODS**: 17 quizzes baseados nos Objetivos de Desenvolvimento Sustentável da ONU, desbloqueados em três fases conforme você completa missões.
 - **16 conquistas** que ensinam conceitos de resíduos enquanto recompensam (15 visíveis e 1 secreta).
-- **Conta opcional com magic link** (sem senha). Quem cadastra sincroniza o progresso na nuvem e aparece no **ranking da turma** (abas Geral e Este mês).
+- **Conta opcional com magic link** (sem senha). Quem cadastra sincroniza o progresso na nuvem. No **ranking geral** (abas Geral e Este mês) só aparece quem declara ter 18 anos ou mais e pede para aparecer, com um apelido inventado; dá para sair a qualquer momento.
 - **Direitos da LGPD no menu**: consentimento no cadastro, exportação dos dados em JSON e exclusão da conta, que apaga na hora tudo o que está na nuvem.
 - **Contas separadas no mesmo aparelho**: ao sair com o progresso salvo na nuvem, o navegador volta ao começo para a próxima pessoa, e o progresso de uma conta não passa para outra.
 - **Teclado e leitor de tela**: missões (pela lista do menu), quizzes, janelas, os oito minigames e o EcoLab funcionam pelo teclado. Cada jogo diz as teclas na abertura.

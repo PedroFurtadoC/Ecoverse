@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, sairDoJogo, lerSave, lerHud } from './apoio/base.js';
 import { sessaoFalsa, mockNuvem } from './apoio/nuvem.js';
 
@@ -39,24 +40,117 @@ test.describe('sem conta', () => {
   });
 });
 
-test.describe('ranking de quem está logado', () => {
-  for (const formato of ['com o id das contas (banco de hoje)', 'com a marca do banco (depois da migração)']) {
-    test(`a linha da própria conta fica destacada, ${formato}`, async ({ page }) => {
-      const sessao = sessaoFalsa();
-      const comId = formato.startsWith('com o id');
-      const linha = (id, nome, moedas) => ({
-        display_name: nome, coins: moedas, impact: 1, pomodoros_completed: 2, missions_count: 1, last_active: '2026-11-01T12:00:00Z',
-        ...(comId ? { user_id: id } : { eu: id === sessao.id })
-      });
-      await mockNuvem(page, { ranking: [linha('outra-conta', 'Eco-explorador-B2C3', 90), linha(sessao.id, 'Eco-explorador-A4F8', 40)] });
-      await abrirSite(page, { extras: { [sessao.chave]: sessao.valor } });
-      await abrirMenu(page);
-      await page.locator('[data-menu-action="leaderboard"]').click();
-      await expect(page.locator('.lb-row')).toHaveCount(2);
-      await expect(page.locator('.lb-row--me')).toHaveCount(1);
-      await expect(page.locator('.lb-row--me .lb-name')).toHaveText('Eco-explorador-A4F8');
+test.describe('ranking geral: só aparece quem pede', () => {
+  const linha = (nome, moedas, eu = false) => ({
+    display_name: nome, coins: moedas, impact: 1, pomodoros_completed: 2, missions_count: 1, last_active: '2026-11-01T12:00:00Z', eu
+  });
+  const abrirRanking = async (page) => {
+    await abrirMenu(page);
+    await page.locator('[data-menu-action="leaderboard"]').click();
+    await expect(page.locator('#modal-leaderboard')).toHaveClass(/active/);
+  };
+
+  test('banco ainda sem a migração da adesão: a lista antiga, com todo mundo, não é mostrada', async ({ page, erros }) => {
+    erros.tolerar(/status of 404/);
+    const nuvem = await mockNuvem(page, { rankingPorAdesao: false, ranking: [linha('Eco-explorador-B2C3', 90)] });
+    await abrirSite(page);
+    await abrirRanking(page);
+    await expect(page.locator('#lb-body')).toHaveText('O ranking geral está sendo atualizado e volta em breve.');
+    await expect(page.locator('.lb-row')).toHaveCount(0);
+    await expect(page.locator('#lb-adesao')).toBeEmpty();
+    expect(nuvem.pedidos.filter((p) => p.includes('get_leaderboard'))).toEqual([]);
+  });
+
+  test('visitante vê quem aderiu e a explicação de quem pode entrar', async ({ page }) => {
+    await mockNuvem(page, { ranking: [linha('Eco-explorador-B2C3', 90)] });
+    await abrirSite(page);
+    await abrirRanking(page);
+    await expect(page.locator('.lb-row')).toHaveCount(1);
+    await expect(page.locator('#lb-adesao')).toContainText('18 anos ou mais');
+    await expect(page.locator('#lb-form')).toHaveCount(0);
+  });
+
+  test('ranking vazio diz que ninguém pediu para aparecer', async ({ page }) => {
+    await mockNuvem(page, { ranking: [] });
+    await abrirSite(page);
+    await abrirRanking(page);
+    await expect(page.locator('#lb-body')).toHaveText('Ninguém pediu para aparecer no ranking ainda.');
+  });
+
+  test('quem tem conta só entra com as duas confirmações, e sai quando quiser', async ({ page }) => {
+    const sessao = sessaoFalsa();
+    const nuvem = await mockNuvem(page, {
+      perfis: { [sessao.id]: { id: sessao.id, display_name: 'Eco-explorador-A4F8' } },
+      ranking: [linha('Eco-explorador-B2C3', 90)]
     });
-  }
+    await abrirSite(page, { extras: { [sessao.chave]: sessao.valor } });
+    await abrirRanking(page);
+
+    const area = page.locator('#lb-adesao');
+    await expect(area).toContainText('Você não aparece no ranking.');
+    await expect(area).toContainText('Você apareceria como Eco-explorador-A4F8.');
+    await expect(page.locator('.lb-row--me')).toHaveCount(0);
+
+    // Sem as duas caixas marcadas, o pedido nem sai.
+    await page.locator('#lb-entrar').click();
+    await page.locator('#lb-maior-de-idade').check();
+    await page.locator('#lb-entrar').click();
+    await page.locator('#lb-maior-de-idade').uncheck();
+    await page.locator('#lb-apelido-inventado').check();
+    await page.locator('#lb-entrar').click();
+    expect(nuvem.adesoes).toEqual([]);
+
+    nuvem.ranking.push(linha('Eco-explorador-A4F8', 40, true));
+    await page.locator('#lb-maior-de-idade').check();
+    await page.locator('#lb-entrar').click();
+    await expect(area).toContainText('Você aparece no ranking como Eco-explorador-A4F8.');
+    expect(nuvem.adesoes).toEqual([{ maior_de_idade: true, apelido_inventado: true }]);
+    await expect(page.locator('.lb-row')).toHaveCount(2);
+    await expect(page.locator('.lb-row--me .lb-name')).toHaveText('Eco-explorador-A4F8');
+
+    nuvem.ranking.pop();
+    await page.locator('#lb-sair').click();
+    await expect(area).toContainText('Você não aparece no ranking.');
+    await expect(page.locator('.lb-row')).toHaveCount(1);
+    expect(nuvem.noRanking.size).toBe(0);
+  });
+
+  test('quem já aderiu abre o ranking e vê a própria linha e a saída', async ({ page }) => {
+    const sessao = sessaoFalsa();
+    await mockNuvem(page, {
+      perfis: { [sessao.id]: { id: sessao.id, display_name: 'Eco-explorador-A4F8' } },
+      noRanking: [sessao.id],
+      ranking: [linha('Eco-explorador-B2C3', 90), linha('Eco-explorador-A4F8', 40, true)]
+    });
+    await abrirSite(page, { extras: { [sessao.chave]: sessao.valor } });
+    await abrirRanking(page);
+    await expect(page.locator('.lb-row--me .lb-name')).toHaveText('Eco-explorador-A4F8');
+    await expect(page.locator('#lb-sair')).toBeVisible();
+    await expect(page.locator('#lb-form')).toHaveCount(0);
+  });
+
+  test('a adesão funciona pelo teclado e não tem violação de acessibilidade', async ({ page }) => {
+    const sessao = sessaoFalsa();
+    const nuvem = await mockNuvem(page, {
+      perfis: { [sessao.id]: { id: sessao.id, display_name: 'Eco-explorador-A4F8' } },
+      ranking: [linha('Eco-explorador-B2C3', 90)]
+    });
+    await abrirSite(page, { extras: { [sessao.chave]: sessao.valor } });
+    await abrirRanking(page);
+    await expect(page.locator('#lb-form')).toBeVisible();
+    const resultado = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).include('#modal-leaderboard').analyze();
+    expect(resultado.violations.map((v) => `${v.id} ${v.nodes[0].target.join(' ')}`)).toEqual([]);
+
+    await page.locator('#lb-maior-de-idade').focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#lb-entrar')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#lb-adesao')).toContainText('Você aparece no ranking como');
+    expect(nuvem.adesoes).toHaveLength(1);
+  });
 });
 
 test.describe('com conta', () => {

@@ -32,11 +32,16 @@ export function sessaoFalsa({ id = '00000000-0000-4000-8000-000000000001', email
 
 // Faz o papel do Supabase: guarda uma linha de progresso e um perfil por
 // conta, na memória do teste, e anota tudo o que o site tentou gravar.
-export async function mockNuvem(page, { perfis = {}, progresso = {}, ranking = [], falharLeitura = false } = {}) {
+// rankingPorAdesao: false imita o banco de antes da migração 04, em que as
+// funções de adesão não existem. noRanking: ids de quem já aderiu.
+export async function mockNuvem(page, { perfis = {}, progresso = {}, ranking = [], falharLeitura = false, rankingPorAdesao = true, noRanking = [] } = {}) {
   const nuvem = {
     perfis: { ...perfis },
     progresso: { ...progresso },
     ranking,
+    rankingPorAdesao,
+    noRanking: new Set(noRanking),
+    adesoes: [],
     falharLeitura,
     falharGravacao: false,
     gravacoes: [],
@@ -92,6 +97,27 @@ export async function mockNuvem(page, { perfis = {}, progresso = {}, ranking = [
     }
 
     if (url.pathname === '/rest/v1/rpc/get_leaderboard') return responder(rota, 200, nuvem.ranking);
+
+    const funcaoDeAdesao = /^\/rest\/v1\/rpc\/(ranking_por_adesao|estou_no_ranking|entrar_no_ranking|sair_do_ranking)$/.exec(url.pathname)?.[1];
+    if (funcaoDeAdesao) {
+      // É assim que o PostgREST responde por uma função que não existe.
+      if (!nuvem.rankingPorAdesao) return responder(rota, 404, { code: 'PGRST202', message: `Could not find the function public.${funcaoDeAdesao}` });
+      if (funcaoDeAdesao === 'ranking_por_adesao') return responder(rota, 200, true);
+      const token = (pedido.headers().authorization ?? '').replace(/^Bearer /, '');
+      let quem = null;
+      try { quem = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).sub ?? null; } catch (e) { /* visitante */ }
+      if (!quem) return responder(rota, 401, { message: 'permission denied' });
+      if (funcaoDeAdesao === 'estou_no_ranking') return responder(rota, 200, nuvem.noRanking.has(quem));
+      if (funcaoDeAdesao === 'entrar_no_ranking') {
+        const corpo = pedido.postDataJSON();
+        nuvem.adesoes.push(corpo);
+        if (corpo.maior_de_idade !== true || corpo.apelido_inventado !== true) return responder(rota, 400, { code: '22023', message: 'as duas confirmações são obrigatórias' });
+        nuvem.noRanking.add(quem);
+        return responder(rota, 200, new Date().toISOString());
+      }
+      nuvem.noRanking.delete(quem);
+      return responder(rota, 204);
+    }
     if (url.pathname === '/auth/v1/logout') return responder(rota, 204);
 
     return responder(rota, 404, { message: `sem mock para ${metodo} ${url.pathname}` });

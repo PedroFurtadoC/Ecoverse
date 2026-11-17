@@ -408,17 +408,62 @@ body.auth-disabled .menu-divider {
   white-space: nowrap;
 }
 
-.lb-footnote {
+/* Quem pode aparecer no ranking geral e como entra ou sai. */
+.lb-adesao {
+  display: grid;
+  gap: 8px;
   margin: 12px 0 0;
-  padding: 10px 12px;
+  padding: 12px;
   background: rgba(255, 255, 255, 0.04);
   border-radius: var(--radius-sm);
-  font-size: 12px;
-  color: var(--c-text-dim);
-  text-align: center;
 }
 
-.lb-footnote[hidden] { display: none; }
+.lb-adesao:empty { display: none; }
+
+.lb-adesao__titulo {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--c-text);
+}
+
+.lb-adesao__texto {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--c-text-dim);
+}
+
+.lb-adesao__texto strong {
+  color: var(--c-text);
+  overflow-wrap: anywhere;
+}
+
+.lb-adesao__form {
+  display: grid;
+  gap: 4px;
+}
+
+.lb-adesao__form .auth-submit {
+  margin-top: 6px;
+}
+
+.lb-adesao__sair {
+  justify-self: start;
+  min-height: var(--touch-target);
+  padding: 8px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--c-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lb-adesao__sair:hover { background: rgba(255, 255, 255, 0.08); }
+.lb-adesao__sair:disabled { opacity: 0.6; cursor: progress; }
 
 /* =============================================================
    Modais legais (privacidade e termos)
