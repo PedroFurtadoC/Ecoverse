@@ -235,4 +235,4 @@ O site funciona com o banco de antes e com o de depois da 01, da 02 e da 03, ent
 
 A 04 é diferente: o site novo não mostra mais a lista antiga, em que toda conta aparecia. Enquanto ela não for aplicada, o ranking geral avisa que "está sendo atualizado e volta em breve". **Aplique a 04 junto com a publicação do site novo.**
 
-A subpasta [`migracoes/ecosquad/`](./migracoes/ecosquad/) é de outra natureza: traz o banco de uma proposta (turmas e metas coletivas) que ainda depende de decisão sobre contas de professor e dados de menores. O desenho está em [`docs/ecosquad-proposta.md`](../docs/ecosquad-proposta.md). Não aplique junto com as três acima.
+A subpasta [`migracoes/ecosquad/`](./migracoes/ecosquad/) é de outra natureza: traz o banco de uma proposta (turmas, cartão do aluno e metas coletivas) que ainda depende de decisão sobre contas de professor e dados de menores. O desenho está em [`docs/ecosquad-proposta.md`](../docs/ecosquad-proposta.md). Não aplique junto com as quatro acima.
