@@ -73,7 +73,11 @@ test.describe('missão 1, Amazônia', () => {
       await abrirPartida(page, { dev: true });
       const vidas = page.locator('.mg-hud__vidas');
       await expect(vidas).toHaveAttribute('aria-label', 'Vidas: 5 de 5');
-      await page.clock.runFor(7500);
+      // Anda aos poucos até a vida cair: o aviso da fuga dura pouco mais de um
+      // segundo, até o próximo resíduo ser anunciado.
+      for (let i = 0; i < 40 && (await vidas.getAttribute('aria-label')) !== 'Vidas: 4 de 5'; i++) {
+        await page.clock.runFor(250);
+      }
       await expect(vidas).toHaveAttribute('aria-label', 'Vidas: 4 de 5');
       await expect(page.locator('.mg-hud__aviso')).toContainText('escapou para o igarapé');
     });

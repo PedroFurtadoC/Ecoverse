@@ -180,9 +180,10 @@ test.describe('missão 3, Mata Atlântica', () => {
       await page.mouse.click(ponto.x, ponto.y);
       await page.clock.runFor(300);
       await expect(pontosNoHud(page)).toHaveText(/^[1-9][0-9]*$/);
+      // O aviso é conferido na hora: mais adiante o da onda seguinte toma o lugar.
+      await expect(page.locator('.mg-hud__aviso')).toContainText('Pegou:');
       await page.clock.runFor(9000);
       expect(Number(await barra.getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(15);
-      await expect(page.locator('.mg-hud__aviso')).toContainText('Pegou:');
     });
   });
 
