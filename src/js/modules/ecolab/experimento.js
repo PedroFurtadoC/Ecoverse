@@ -65,6 +65,8 @@ function listaEmTexto(partes, limite = 3) {
 const minuscula = (texto) => texto.charAt(0).toLowerCase() + texto.slice(1);
 
 const ROTULO_DA_VEZ = { classificar: 'Item', ordenar: 'Passo', decidir: 'Situação' };
+// No celular e no tablet as dicas não falam de teclado.
+const NO_TOQUE = () => window.matchMedia('(pointer: coarse)').matches;
 
 export class Experimento {
   constructor(area, aoFim, opcoes = {}) {
@@ -307,7 +309,9 @@ export class Experimento {
     for (const b of this.botoesAlvo.values()) delete b.dataset.errou;
     const dica = this.experimento.umPorAlvo
       ? 'Escolha um novo uso. Cada uso serve para um objeto só.'
-      : `Escolha o destino. No teclado, as teclas de 1 a ${this.experimento.alvos.length} também escolhem.`;
+      : NO_TOQUE()
+        ? 'Toque no destino certo.'
+        : `Escolha o destino. No teclado, as teclas de 1 a ${this.experimento.alvos.length} também escolhem.`;
     this._retorno('dica', 'Para onde vai?', dica);
   }
 
@@ -398,7 +402,9 @@ export class Experimento {
 
     this.palco.append(bloco, this._criarRetorno(), grupo);
     this._marcarVez();
-    this._retorno('dica', 'Qual vem primeiro?', 'Toque no cartão que vem agora. No teclado, Tab ou as setas andam pelos cartões, e Enter escolhe.');
+    this._retorno('dica', 'Qual vem primeiro?', NO_TOQUE()
+      ? 'Toque no cartão que vem agora.'
+      : 'Clique no cartão que vem agora. No teclado, Tab ou as setas andam pelos cartões, e Enter escolhe.');
   }
 
   _andarPelosCartoes(e) {
