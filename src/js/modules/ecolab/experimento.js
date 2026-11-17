@@ -177,7 +177,7 @@ export class Experimento {
   }
 
   _retorno(tipo, titulo, texto, { seguir = null } = {}) {
-    const ICONES = { dica: '?', certo: '✓', errado: '✗', rastro: '+' };
+    const ICONES = { dica: '?', certo: '✓', errado: '✕', rastro: '+' };
     this.retorno.dataset.tipo = tipo;
     this.retornoIcone.textContent = ICONES[tipo];
     this.retornoTitulo.textContent = titulo;

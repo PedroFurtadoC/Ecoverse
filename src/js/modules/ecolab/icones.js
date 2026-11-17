@@ -5,7 +5,8 @@ const SVG = (corpo) =>
   `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${corpo}</svg>`;
 
 const DESENHOS = {
-  reciclaveis: SVG('<path d="M19 9l-6 10h8"/><path d="M13 19l6-10 6 10"/><path d="M33 17l6 10-8 1"/><path d="M39 27l-12 1"/><path d="M15 31l-6 7h12"/><path d="M9 38l3-9"/><path d="M27 38h10l-4-7"/>'),
+  // Três setas iguais, uma em cada canto de um triângulo, girando no mesmo sentido.
+  reciclaveis: SVG('<path d="M16.4 20.2L20.3 13.4Q24 7 27.7 13.4L31.3 19.6"/><path d="M32.4 14.2L31.3 19.6L26 17.9"/><path d="M33.3 23.1L37.2 29.8Q40.9 36.3 33.5 36.3L26.4 36.3"/><path d="M30.5 39.9L26.4 36.3L30.5 32.6"/><path d="M22.3 36.3L14.5 36.3Q7.1 36.3 10.8 29.8L14.4 23.7"/><path d="M9.1 25.4L14.4 23.7L15.5 29.1"/>'),
   mantimentos: SVG('<rect x="12" y="14" width="24" height="26" rx="5"/><path d="M14 8h20v6H14z"/><path d="M18 24h12M18 30h8"/>'),
   organizar: SVG('<path d="M6 18l18-8 18 8-18 8z"/><path d="M6 18v16l18 8 18-8V18"/><path d="M24 26v16"/>'),
   vaso: SVG('<path d="M14 26h20l-3 16H17z"/><path d="M24 26V14"/><path d="M24 18c-6 0-9-4-9-8 5 0 9 3 9 8z"/><path d="M24 15c5 0 8-3 8-7-5 0-8 3-8 7z"/>'),

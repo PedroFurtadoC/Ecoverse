@@ -259,8 +259,9 @@
     radial-gradient(90% 60% at 100% 100%, rgba(38, 198, 218, 0.07), transparent 60%);
 }
 
-/* O objetivo do experimento é uma frase inteira: quebra em até duas linhas
-   em vez de sumir nas reticências. */
+/* O objetivo do experimento é uma frase inteira: quebra em linhas em vez de
+   sumir nas reticências. No celular de pé cabe menos por linha, então são
+   até três. */
 .eco-jogo .mg-hud__objetivo-texto {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -268,6 +269,13 @@
   line-clamp: 2;
   white-space: normal;
   line-height: 1.25;
+}
+
+@media (max-width: 480px) {
+  .eco-jogo .mg-hud__objetivo-texto {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
 }
 
 .eco-area {
@@ -609,7 +617,7 @@
 }
 
 .eco-alvo[data-errou="true"]::after {
-  content: "✗";
+  content: "✕";
   position: absolute;
   top: 2px;
   right: 6px;
@@ -839,7 +847,7 @@
 }
 
 .eco-cartao[data-errou="true"]::before {
-  content: "✗";
+  content: "✕";
   flex: none;
   margin-right: var(--space-2);
   color: var(--errado);
@@ -866,6 +874,18 @@
   .eco-cartoes {
     align-self: center;
     align-content: center;
+  }
+}
+
+/* Com espaço de sobra (computador, tablet deitado), a sequência não estica
+   até o teto: fica do tamanho dos passos, junto do retorno, no meio da mesa. */
+@container eco (min-aspect-ratio: 5 / 4) and (min-height: 420px) {
+  .eco-jogo--ordenar .eco-mesa {
+    grid-template-rows: minmax(0, 1fr) minmax(0, auto) auto minmax(0, 1fr);
+    grid-template-areas: ". cartoes" "trilha cartoes" "retorno cartoes" ". cartoes";
+  }
+  .eco-trilha-bloco {
+    min-height: min(17rem, 60cqh);
   }
 }
 
