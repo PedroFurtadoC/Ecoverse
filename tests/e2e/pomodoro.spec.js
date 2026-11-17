@@ -1,5 +1,6 @@
 import { test, expect, abrirSite, lerSave } from './apoio/base.js';
 import { fazerPomodoro } from './apoio/jornada.js';
+import { congelarRelogio } from './apoio/partidas.js';
 
 // O botão do Pomodoro pulsa sem parar, e o Playwright nunca o considera
 // parado. Os cliques nos controles vão forçados.
@@ -52,6 +53,8 @@ test.describe('Pomodoro', () => {
     await clicar(page, '#pomo-btn-start');
 
     // Aba escondida: o navegador para de entregar os tiques, mas a hora passa.
+    // O relógio parado é o que garante que nenhum tique escape no teste.
+    await congelarRelogio(page);
     await page.evaluate(() => {
       Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
       document.dispatchEvent(new Event('visibilitychange'));
@@ -62,6 +65,7 @@ test.describe('Pomodoro', () => {
       Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
       document.dispatchEvent(new Event('visibilitychange'));
     });
+    await page.clock.resume();
 
     await expect(page.locator('#hud-energy')).toHaveText('5');
     expect((await lerSave(page)).pomodorosCompleted).toBe(1);
