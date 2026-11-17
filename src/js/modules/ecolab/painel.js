@@ -17,15 +17,25 @@ const EMOJI_DO_ALVO = {
   reciclaveis: '♻️', mantimentos: '🫙', organizar: '📦', vaso: '🌱', embrulho: '🎁', lapis: '✏️'
 };
 
+// No celular a abertura fala só de toque; no computador, de mouse e teclado.
 function comoJogar(experimento) {
   if (experimento.mecanica === 'classificar') {
     const quantos = experimento.alvos.length;
-    return `Toque no destino certo de cada item. Errou? A explicação aparece e você tenta de novo. No teclado, as teclas de 1 a ${quantos} escolhem e Enter segue.`;
+    return {
+      toque: 'Toque no destino certo de cada item. Errou? A explicação aparece e você tenta de novo.',
+      teclado: `Clique no destino certo de cada item. Errou? A explicação aparece e você tenta de novo. No teclado, as teclas de 1 a ${quantos} escolhem e Enter segue.`
+    };
   }
   if (experimento.mecanica === 'ordenar') {
-    return 'Toque no cartão que vem a seguir, até montar a sequência inteira. No teclado, Tab ou as setas andam pelos cartões, e Enter ou Espaço escolhe.';
+    return {
+      toque: 'Toque no cartão que vem a seguir, até montar a sequência inteira.',
+      teclado: 'Clique no cartão que vem a seguir, até montar a sequência inteira. No teclado, Tab ou as setas andam pelos cartões, e Enter ou Espaço escolhe.'
+    };
   }
-  return `Escolha o que fazer em cada situação e veja o medidor "${experimento.medidor}". No teclado, as teclas 1 e 2 escolhem e Enter segue.`;
+  return {
+    toque: `Toque no que você faria em cada situação e veja o medidor "${experimento.medidor}".`,
+    teclado: `Escolha o que fazer em cada situação e veja o medidor "${experimento.medidor}". No teclado, as teclas 1 e 2 escolhem e Enter segue.`
+  };
 }
 
 function demo(experimento) {
@@ -43,9 +53,15 @@ function demo(experimento) {
     };
   }
   if (experimento.mecanica === 'ordenar') {
-    return { tipo: 'teclas', comandos: [['Toque', 'no próximo passo'], ['Tab ou setas', 'andar pelos cartões'], ['Enter', 'escolher']] };
+    return {
+      toque: { tipo: 'teclas', comandos: [['1º', 'toque no primeiro passo'], ['2º', 'depois no seguinte, até o fim']] },
+      teclado: { tipo: 'teclas', comandos: [['Clique', 'no próximo passo'], ['Tab ou setas', 'andar pelos cartões'], ['Enter', 'escolher']] }
+    };
   }
-  return { tipo: 'teclas', comandos: [['1 ou 2', 'escolher'], ['Enter', 'seguir para a próxima']] };
+  return {
+    toque: { tipo: 'teclas', comandos: [['Toque', 'na sua escolha'], ['Próximo', 'seguir para a outra situação']] },
+    teclado: { tipo: 'teclas', comandos: [['1 ou 2', 'escolher'], ['Enter', 'seguir para a próxima']] }
+  };
 }
 
 let registrados = false;

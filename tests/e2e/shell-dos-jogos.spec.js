@@ -330,3 +330,39 @@ test.describe('limpeza: uma partida não deixa restos para a próxima', () => {
     await expect(page.locator('#modal-mission')).toHaveClass(/active/);
   });
 });
+
+test.describe('abertura: as instruções acompanham o aparelho', () => {
+  const mensagem = (page) => page.locator('#mg-cena .mg-cena__mensagem');
+
+  test('no computador fala de clique e de teclado', async ({ page }) => {
+    await abrirSite(page, { dev: true });
+    await abrirCardDaMissao(page, 1);
+    await iniciarMissao(page, { jogar: false });
+    await expect(mensagem(page)).toHaveText('Clique no coletor que combina com o resíduo, ou use as teclas de 1 a 6.');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#minigame-container')).not.toHaveClass(/active/);
+
+    await abrirCardDaMissao(page, 5);
+    await iniciarMissao(page, { jogar: false });
+    await expect(mensagem(page)).toContainText('Use as setas');
+    await expect(page.locator('#mg-cena .mg-demo__tecla').first()).toHaveText('← →');
+  });
+
+  test.describe('no celular', () => {
+    test.use({ viewport: { width: 667, height: 375 }, hasTouch: true, isMobile: true });
+
+    test('fala só de toque, sem mandar a criança procurar tecla', async ({ page }) => {
+      await abrirSite(page, { dev: true });
+      for (const missao of [1, 2, 3, 4, 5, 6, 7, 8]) {
+        await abrirCardDaMissao(page, missao);
+        await iniciarMissao(page, { jogar: false });
+        const texto = await mensagem(page).textContent();
+        expect(texto, `missão ${missao}`).not.toMatch(/tecla|Enter|Espaço|seta|Clique|mouse/i);
+        expect(texto, `missão ${missao}`).toMatch(/Toque|botões da tela/);
+        if (missao === 5) await expect(page.locator('#mg-cena .mg-demo__tecla').first()).toHaveText('◀ ▶');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#minigame-container')).not.toHaveClass(/active/);
+      }
+    });
+  });
+});

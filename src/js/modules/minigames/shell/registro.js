@@ -8,6 +8,10 @@
 //   titulo, carregar, classe    o nome na tela e de onde vem o código
 //   objetivo, comoJogar         a abertura, em uma frase cada
 //   demo                        o gesto principal, animado (shell/demo.js)
+//
+// comoJogar e demo podem vir em dois sabores, { toque, teclado }: no celular e
+// no tablet a abertura fala de toque; no computador, de mouse e teclado.
+//
 //   orientacao                  'paisagem' convida a deitar o aparelho; 'qualquer' não
 //   palcoCheio                  o jogo ocupa o palco inteiro e se ajusta sozinho
 //   aprendizado                 o que fica da missão: problema, saída e ODS
@@ -21,7 +25,10 @@ export const JOGOS = Object.freeze({
     palcoCheio: true,
     orientacao: 'qualquer',
     objetivo: 'Mande cada resíduo para o coletor certo antes que ele chegue ao igarapé.',
-    comoJogar: 'Toque no coletor que combina com o resíduo. No teclado, use as teclas de 1 a 6.',
+    comoJogar: {
+      toque: 'Toque no coletor que combina com o resíduo.',
+      teclado: 'Clique no coletor que combina com o resíduo, ou use as teclas de 1 a 6.'
+    },
     demo: {
       tipo: 'escolher',
       item: { sprite: 'waste-plastic-pet' },
@@ -42,7 +49,10 @@ export const JOGOS = Object.freeze({
     palcoCheio: true,
     orientacao: 'qualquer',
     objetivo: 'Separe cada resíduo eletrônico antes que ele toque o solo.',
-    comoJogar: 'Toque no coletor certo: metal, eletrônico ou perigoso. No teclado, use as teclas 1, 2 e 3.',
+    comoJogar: {
+      toque: 'Toque no coletor certo: metal, eletrônico ou perigoso.',
+      teclado: 'Clique no coletor certo: metal, eletrônico ou perigoso. No teclado, use as teclas 1, 2 e 3.'
+    },
     demo: {
       tipo: 'escolher',
       item: { sprite: 'waste-smartphone' },
@@ -63,7 +73,10 @@ export const JOGOS = Object.freeze({
     palcoCheio: true,
     orientacao: 'paisagem',
     objetivo: 'Tire os resíduos do rio antes que desçam a encosta, sem pegar os animais.',
-    comoJogar: 'Leve a rede até o resíduo e toque para capturar. No teclado, use as setas e a barra de espaço.',
+    comoJogar: {
+      toque: 'Toque no resíduo para lançar a rede nele. Deixe os animais passarem.',
+      teclado: 'Leve a rede até o resíduo e clique para capturar. No teclado, use as setas e a barra de espaço.'
+    },
     demo: {
       tipo: 'escolher',
       opcoes: [{ sprite: 'waste-plastic-pet' }, { emoji: '🐟' }],
@@ -83,7 +96,10 @@ export const JOGOS = Object.freeze({
     palcoCheio: true,
     orientacao: 'paisagem',
     objetivo: 'Segure o fogo, recolha os resíduos e resgate os orangotangos.',
-    comoJogar: 'Toque no fogo para apagar e no resíduo para recolher. No teclado, use as setas, Enter e as teclas de 1 a 4.',
+    comoJogar: {
+      toque: 'Toque no fogo para apagar e no resíduo para recolher.',
+      teclado: 'Clique no fogo para apagar e no resíduo para recolher. No teclado, use as setas, Enter e as teclas de 1 a 4.'
+    },
     demo: {
       tipo: 'escolher',
       opcoes: [{ emoji: '🔥' }, { emoji: '🌳' }],
@@ -103,10 +119,13 @@ export const JOGOS = Object.freeze({
     palcoCheio: true,
     orientacao: 'paisagem',
     objetivo: 'Liberte os 8 animais presos nas redes antes que o ar e o tempo acabem.',
-    comoJogar: 'Fique perto do animal preso até a rede soltar e volte à superfície para respirar. Use os botões da tela, ou as setas (A e D) para os lados e Espaço, ↑ ou W para subir.',
+    comoJogar: {
+      toque: 'Fique perto do animal preso até a rede soltar e volte à superfície para respirar. Use os botões da tela.',
+      teclado: 'Fique perto do animal preso até a rede soltar e volte à superfície para respirar. Use as setas (ou A e D) para os lados e Espaço, ↑ ou W para subir.'
+    },
     demo: {
-      tipo: 'teclas',
-      comandos: [['← →', 'nadar para os lados'], ['↑ ou Espaço', 'subir; solte para afundar']]
+      toque: { tipo: 'teclas', comandos: [['◀ ▶', 'nadar para os lados'], ['▲', 'subir; solte para afundar']] },
+      teclado: { tipo: 'teclas', comandos: [['← →', 'nadar para os lados'], ['↑ ou Espaço', 'subir; solte para afundar']] }
     },
     aprendizado: {
       problema: 'Equipamento de pesca perdido ou abandonado continua prendendo animais por meses e até anos (FAO e UNEP, 2009).',
@@ -122,10 +141,13 @@ export const JOGOS = Object.freeze({
     palcoCheio: true,
     orientacao: 'paisagem',
     objetivo: 'Recolha todos os resíduos dos 5 trechos sem encostar no fogo.',
-    comoJogar: 'Ande com as setas ou A e D e pule com Espaço, W ou seta para cima. No celular, use os botões da tela.',
+    comoJogar: {
+      toque: 'Ande e pule com os botões da tela.',
+      teclado: 'Ande com as setas ou A e D e pule com Espaço, W ou seta para cima.'
+    },
     demo: {
-      tipo: 'teclas',
-      comandos: [['← →', 'andar'], ['Espaço', 'pular']]
+      toque: { tipo: 'teclas', comandos: [['‹ ›', 'andar'], ['⌃', 'pular']] },
+      teclado: { tipo: 'teclas', comandos: [['← →', 'andar'], ['Espaço', 'pular']] }
     },
     aprendizado: {
       problema: 'Em 2020, cerca de 30% do Pantanal queimou (MapBiomas). Resíduo deixado na natureza fere os animais e contamina os rios.',
@@ -141,7 +163,10 @@ export const JOGOS = Object.freeze({
     palcoCheio: true,
     orientacao: 'paisagem',
     objetivo: 'Proteja o recife por 60 segundos: recolha o plástico e deixe os peixes passarem.',
-    comoJogar: 'Toque no plástico antes que ele chegue aos corais. No teclado, as setas escolhem o item, começando pelo mais perto dos corais, e Enter ou Espaço recolhe.',
+    comoJogar: {
+      toque: 'Toque no plástico antes que ele chegue aos corais. Deixe os peixes passarem.',
+      teclado: 'Clique no plástico antes que ele chegue aos corais. No teclado, as setas escolhem o item, começando pelo mais perto dos corais, e Enter ou Espaço recolhe.'
+    },
     demo: {
       tipo: 'escolher',
       opcoes: [{ emoji: '🐟' }, { sprite: 'waste-plastic-bag' }, { emoji: '🐠' }],
@@ -161,7 +186,10 @@ export const JOGOS = Object.freeze({
     palcoCheio: true,
     orientacao: 'paisagem',
     objetivo: 'Separe o que os turistas deixam na trilha e mantenha a montanha limpa por 60 segundos.',
-    comoJogar: 'Toque no resíduo e depois no coletor, ou arraste até ele. No teclado, as setas escolhem o resíduo e as teclas 1, 2 e 3 mandam para o coletor.',
+    comoJogar: {
+      toque: 'Toque no resíduo e depois no coletor, ou arraste até ele.',
+      teclado: 'Clique no resíduo e depois no coletor, ou arraste até ele. No teclado, as setas escolhem o resíduo e as teclas 1, 2 e 3 mandam para o coletor.'
+    },
     demo: {
       tipo: 'arrastar',
       item: { sprite: 'waste-metal-can' },
@@ -181,7 +209,10 @@ export const JOGOS = Object.freeze({
     palcoCheio: true,
     orientacao: 'qualquer',
     objetivo: 'Separe oito resíduos em um minuto. Cinco acertos já valem.',
-    comoJogar: 'Toque no coletor certo para cada resíduo. No teclado, use as teclas de 1 a 6.',
+    comoJogar: {
+      toque: 'Toque no coletor certo para cada resíduo.',
+      teclado: 'Clique no coletor certo para cada resíduo, ou use as teclas de 1 a 6.'
+    },
     demo: {
       tipo: 'escolher',
       item: { sprite: 'waste-banana-peel' },

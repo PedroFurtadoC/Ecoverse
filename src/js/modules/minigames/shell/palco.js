@@ -197,6 +197,14 @@ export function mostrarCarregando(jogo) {
   };
 }
 
+// Texto ou demonstração que o registro traz em dois sabores, { toque, teclado }.
+// Criança no celular não precisa ler sobre teclas, e vice-versa.
+function paraEsteAparelho(valor) {
+  const emDois = valor && typeof valor === 'object' && ('toque' in valor || 'teclado' in valor);
+  if (!emDois) return valor;
+  return window.matchMedia(TOQUE).matches ? valor.toque : valor.teclado;
+}
+
 // Abertura do jogo: o objetivo em uma frase, o gesto mostrado numa animação
 // curta e o botão. Não tem duração: quem já entendeu aperta "Jogar" na hora.
 export function mostrarPronto(jogo, { aoJogar }) {
@@ -213,8 +221,8 @@ export function mostrarPronto(jogo, { aoJogar }) {
   mostrarCena('pronto', [
     cabecalho(jogo),
     criar('h3', { classe: 'mg-cena__titulo', texto: jogo.objetivo }),
-    criarDemo(jogo.demo),
-    criar('p', { classe: 'mg-cena__mensagem', texto: jogo.comoJogar }),
+    criarDemo(paraEsteAparelho(jogo.demo)),
+    criar('p', { classe: 'mg-cena__mensagem', texto: paraEsteAparelho(jogo.comoJogar) }),
     girar,
     jogar
   ]);

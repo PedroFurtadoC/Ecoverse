@@ -110,7 +110,7 @@ Só entra no HUD o que tem função. Pausa, sair e tela cheia já estão na barr
 
 **4. Controles que não dependem de mira.** Alvo de toque com pelo menos 44 px e sem sobreposição. Tudo o que se faz com o dedo também se faz pelo teclado. Na missão 1, cada coletor é um `<button>` transparente por cima do desenho, o que dá toque, clique, Tab e leitor de tela de uma vez, e as teclas de 1 a 6 escolhem o coletor. O jogo expõe na raiz o que está acontecendo (`data-estado`, `data-vez`, o item da vez), e anuncia pelo HUD o item, o acerto e o erro.
 
-**5. Abertura e resultado são do shell.** O jogo não desenha tela de início nem de fim. A abertura sai do registro (`objetivo`, `comoJogar`, `demo`, `orientacao`). No fim, o jogo entrega o resultado com um resumo, e o shell mostra a tela comum:
+**5. Abertura e resultado são do shell.** O jogo não desenha tela de início nem de fim. A abertura sai do registro (`objetivo`, `comoJogar`, `demo`, `orientacao`). `comoJogar` e `demo` podem vir em dois sabores, `{ toque, teclado }`: o shell mostra o de toque no celular e no tablet, e o outro no computador, para ninguém ler instrução de um controle que não tem. No fim, o jogo entrega o resultado com um resumo, e o shell mostra a tela comum:
 
 ```js
 this.finishGame(venceu, pontos, {
