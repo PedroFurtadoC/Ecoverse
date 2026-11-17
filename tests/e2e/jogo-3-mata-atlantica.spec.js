@@ -108,28 +108,35 @@ test.describe('missão 3, Mata Atlântica', () => {
 
     test('pegar um animal tira pontos e avisa o que era', async ({ page }) => {
       await abrirPartida(page, { dev: true });
-      // Primeiro um resíduo, para ter pontos a perder.
-      const { rio, alvo } = await esperarResiduo(page);
-      const ponto = naPagina(rio, alvo);
-      await page.mouse.click(ponto.x, ponto.y);
-      await page.clock.runFor(300);
-      await expect(pontosNoHud(page)).toHaveText(/^[1-9][0-9]*$/);
-      const antes = Number(await pontosNoHud(page).textContent());
+      const longe = (rio, a, b, folga) => {
+        const pa = naPagina(rio, a);
+        const pb = naPagina(rio, b);
+        return Math.hypot(pa.x - pb.x, pa.y - pb.y) > rio.raio * folga;
+      };
 
-      for (let i = 0; i < 60; i++) {
+      // Enquanto não aparece um animal sozinho, tira os resíduos do rio: rende
+      // os pontos que o animal vai custar e não deixa a partida acabar antes.
+      let antes = null;
+      for (let i = 0; i < 150 && antes === null; i++) {
         const agora = await lerRio(page);
-        const bicho = agora.animais.find((a) => agora.residuos.every((r) => {
-          const pa = naPagina(agora, a);
-          const pr = naPagina(agora, r);
-          return Math.hypot(pa.x - pr.x, pa.y - pr.y) > agora.raio * 2.2;
-        }));
-        if (bicho) {
+        const pontos = Number(await pontosNoHud(page).textContent());
+        const bicho = agora.animais.find((a) => agora.residuos.every((r) => longe(agora, a, r, 2.2)));
+        if (bicho && pontos >= 5) {
+          antes = pontos;
           const p = naPagina(agora, bicho);
           await page.mouse.click(p.x, p.y);
           break;
         }
-        await page.clock.runFor(200);
+        const residuo = agora.residuos.find((r) => agora.animais.every((a) => longe(agora, r, a, 2.2)));
+        if (residuo) {
+          const p = naPagina(agora, residuo);
+          await page.mouse.click(p.x, p.y);
+          await page.clock.runFor(400);
+        } else {
+          await page.clock.runFor(200);
+        }
       }
+      expect(antes, 'um animal sozinho apareceu no rio').not.toBeNull();
       await page.clock.runFor(100);
       await expect(page.locator('.mg-hud__aviso')).toContainText('Era um');
       await expect(pontosNoHud(page)).toHaveText(String(antes - 5));
