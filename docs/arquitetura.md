@@ -54,6 +54,10 @@ O orquestrador também aceita jogos que não são de missão: `MiniGames.registr
 
 O painel avisa que é um retrato do progresso no jogo, não uma medição do lugar de verdade.
 
+## Minha jornada
+
+`modules/jornada/retrato.js` lê o progresso (missões, quizzes, estrelas do EcoLab, sessões de foco e conquistas) e devolve o título do jogador, seis trilhas com o que conta em cada uma e as lições das missões e dos experimentos já feitos, que são os mesmos textos da tela de resultado. Não há campo novo no save nem nada enviado: é só outra leitura do que já existe. Um passo é uma missão concluída, um quiz aprovado ou um experimento feito, e os títulos mudam em 1, 6, 14 e 24 passos, de um total de 34. `painel.js` desenha a janela, baixada só quando alguém a abre.
+
 ## EcoLab
 
 `modules/ecolab/catalogo.js` guarda os nove experimentos e todo o conteúdo deles, com as fontes anotadas no cabeçalho. `experimento.js` é uma classe só, que segue o contrato dos minigames e sabe três mecânicas: classificar, ordenar e decidir. `progresso.js` cuida das estrelas e da ordem em que os experimentos abrem. As estrelas ficam no save local, no campo `ecolab`, e não vão para a nuvem: a tabela de progresso não tem essa coluna, e o EcoLab não mexe em moedas, energia nem ranking.

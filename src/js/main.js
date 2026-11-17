@@ -291,6 +291,7 @@ $$('[data-menu-action]').forEach((btn) => {
     closeModal('modal-menu');
     const open = (id) => setTimeout(() => openModal(id), 220);
     if (action === 'missions')    setTimeout(() => openMissionsList(), 220);
+    if (action === 'journey')     setTimeout(() => openJourney(), 220);
     if (action === 'biomes')      setTimeout(() => openBiomes(), 220);
     if (action === 'ecolab')      setTimeout(() => openEcoLab(), 220);
     if (action === 'squad')       setTimeout(() => openSquad(), 220);
@@ -676,6 +677,27 @@ async function openBiomes() {
 }
 
 $('#btn-impact')?.addEventListener('click', () => openBiomes());
+
+// "Minha jornada": lê o progresso que já existe e mostra título, trilhas e
+// o que cada missão ensinou. Os botões levam para onde falta fazer algo.
+async function openJourney() {
+  const corpo = $('#journey-body');
+  if (!corpo) return;
+  const { preencherJornada } = await import('./modules/jornada/painel.js');
+  const destinos = {
+    missoes: () => openMissionsList(),
+    quizzes: () => QuizODS.open(),
+    ecolab: () => openEcoLab(),
+    estudar: () => $('#btn-pomodoro')?.click()
+  };
+  preencherJornada(corpo, state, {
+    aoIr: (onde) => {
+      closeModal('modal-journey');
+      setTimeout(() => destinos[onde]?.(), 220);
+    }
+  });
+  openModal('modal-journey');
+}
 
 // EcoSquad: protótipo, desligado por padrão. Sem a chave, o item do menu
 // continua escondido e o pacote do protótipo nem é baixado.

@@ -474,6 +474,28 @@
 
     <div
       class="modal-overlay"
+      id="modal-journey"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="journey-modal-title"
+    >
+      <div class="modal modal--largo">
+        <div class="modal-header">
+          <h2 class="modal-title" id="journey-modal-title">🧭 Minha jornada</h2>
+          <button
+            class="modal-close"
+            data-close="modal-journey"
+            aria-label="Fechar"
+          >
+            ✕
+          </button>
+        </div>
+        <div class="modal-body jor-corpo" id="journey-body"></div>
+      </div>
+    </div>
+
+    <div
+      class="modal-overlay"
       id="modal-biomes"
       role="dialog"
       aria-modal="true"
@@ -656,6 +678,11 @@
           </div>
 
           <div class="menu-list">
+            <button class="menu-item" data-menu-action="journey">
+              🧭 Minha jornada
+              <span class="menu-badge">O que você já sabe</span>
+            </button>
+
             <button class="menu-item" data-menu-action="missions">
               🗺️ Missões
               <span class="menu-badge">Lista</span>
