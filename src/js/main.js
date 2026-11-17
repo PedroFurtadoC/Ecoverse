@@ -12,6 +12,7 @@ import * as AuthUI from './modules/auth-ui.js';
 import { escapeHtml } from './utils/html.js';
 import { biomasQueAvancaram, retratoDoProgresso, ETAPAS } from './modules/impacto/etapas.js';
 import { squadLigado } from './modules/squad/chave.js';
+import { ajustarQualidade } from './modules/globo-qualidade.js';
 
 // Modo de teste: `?dev=free` na URL libera as missões pra revisar o jogo:
 // todas abertas, sem custo de energia, e nenhuma partida conta como concluída
@@ -495,6 +496,8 @@ async function initGlobe() {
   if (renderer && renderer.domElement) {
     renderer.domElement.style.marginTop = 'calc(env(safe-area-inset-top, 0px) + clamp(1rem, 4vh, 2rem))';
   }
+
+  ajustarQualidade(globe, { podeMedir: () => !document.hidden && !MiniGames.estaAberto() });
 
   // Start looking at first available mission
   const firstAvailable = MISSIONS.find(m => getNodeState(m) === 'available');

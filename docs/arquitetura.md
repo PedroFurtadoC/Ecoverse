@@ -42,6 +42,10 @@ A pasta `minigames/shell/` guarda o que é comum: `ciclo.js` (estados), `carrega
 
 Com um minigame na tela, o globo para de desenhar: ele fica escondido atrás do jogo, e a CPU e a placa de vídeo vão para a partida.
 
+O globo também se ajusta ao aparelho (`modules/globo-qualidade.js`). Em máquina sem placa de vídeo o navegador desenha o WebGL pela CPU, e em resolução cheia o globo fica entre 10 e 25 quadros por segundo, o que deixa a página inteira lenta. O módulo mede a fluidez nos primeiros segundos e, abaixo de 28 quadros por segundo, baixa a resolução de desenho um degrau por vez (100%, 75%, 55% e 40%, este último sem a atmosfera). Quando reconhece o desenho pela CPU, já começa em 55%. Marcadores e HUD são HTML e continuam nítidos. A escolha fica guardada no aparelho por uma semana (`ecoverse_globo_qualidade`) e nunca sobe sozinha, para não oscilar.
+
+No globo, só a missão que dá para jogar fica com o nome à vista. As bloqueadas e as concluídas mostram o número, e o nome aparece com o mouse ou com o foco do teclado.
+
 O orquestrador também aceita jogos que não são de missão: `MiniGames.registrar(tipo, definicao)` apresenta um jogo em tempo de execução, com o mesmo formato das entradas do registro. É assim que o EcoLab entra, sem pesar no pacote inicial. A definição pode levar `opcoes`, que o jogo recebe no construtor, e quem abriu a partida recebe de volta `(success, perfect, { pontos })`.
 
 ## Biomas (Ecoverse Impact)
