@@ -56,6 +56,24 @@ test.describe('lista de missões', () => {
     await expect(page.locator('#modal-mission')).not.toHaveClass(/active/);
   });
 
+  test('em tela baixa, o card da missão abre do começo, e não de onde o anterior foi deixado', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await abrirSite(page, { save: { energy: 3, coins: 10, completed: [1] } });
+    const janela = page.locator('#modal-mission .modal');
+    for (const missao of [1, 2]) {
+      await abrirLista(page);
+      await page.locator(`.missions-list__item[data-mission="${missao}"]`).click();
+      await expect(page.locator('#modal-mission')).toHaveClass(/active/);
+      expect(await janela.evaluate((el) => el.scrollTop)).toBe(0);
+      await expect(page.locator('#mission-title')).toBeInViewport();
+      // Rola até o botão de iniciar, como quem vai jogar, e fecha.
+      await janela.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      expect(await janela.evaluate((el) => el.scrollTop), 'o card rola nesta tela').toBeGreaterThan(0);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#modal-mission')).not.toHaveClass(/active/);
+    }
+  });
+
   test('o botão do Pomodoro só chama atenção quando falta energia para a próxima missão', async ({ page }) => {
     await abrirSite(page);
     await expect(page.locator('#btn-pomodoro')).not.toHaveClass(/precisa-de-energia/);
