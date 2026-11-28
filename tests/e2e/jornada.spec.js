@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect, abrirSite, lerSave } from './apoio/base.js';
+import { test, expect, abrirSite, lerSave, recarregar } from './apoio/base.js';
 
 const quiz = (score, perfect = false) => ({ score, perfect, attempts: 1 });
 const NO_MEIO = {
@@ -164,8 +164,7 @@ test.describe('Minha jornada', () => {
     await page.keyboard.press('Escape');
 
     await page.evaluate((save) => localStorage.setItem('ecoverse_save_v6', JSON.stringify(save)), NO_MEIO);
-    await page.reload();
-    await expect(page.locator('.globe-marker').first()).toBeAttached({ timeout: 30_000 });
+    await recarregar(page);
     await abrirJornada(page);
     await trilha(page, 'separar').locator('summary').click();
     await page.waitForTimeout(500);

@@ -52,8 +52,20 @@ export async function abrirSite(page, { dev = false, save = null, extras = {} } 
     for (const [k, v] of Object.entries(extras)) if (localStorage.getItem(k) === null) localStorage.setItem(k, v);
   }, { chave: CHAVE_DO_SAVE, save, extras });
   await page.goto(dev ? '/?dev=free' : '/');
+  await esperarAbertura(page);
+}
+
+// A abertura termina com o globo montado e a tela de carregamento fora. O
+// globo monta atrás dela, então marcador na página ainda não é jogo aberto.
+export async function esperarAbertura(page) {
   await expect(page.locator('#game-container')).toHaveClass(/visible/, { timeout: 30_000 });
   await expect(page.locator('.globe-marker').first()).toBeAttached({ timeout: 30_000 });
+  await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30_000 });
+}
+
+export async function recarregar(page) {
+  await page.reload();
+  await esperarAbertura(page);
 }
 
 export function marcador(page, missao) {

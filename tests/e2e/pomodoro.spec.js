@@ -1,4 +1,4 @@
-import { test, expect, abrirSite, lerSave } from './apoio/base.js';
+import { test, expect, abrirSite, lerSave, recarregar } from './apoio/base.js';
 import { fazerPomodoro } from './apoio/jornada.js';
 import { congelarRelogio } from './apoio/partidas.js';
 
@@ -153,8 +153,7 @@ test.describe('Pomodoro', () => {
     await clicar(page, '#pomo-btn-start');
     await page.clock.fastForward('10:00');
 
-    await page.reload();
-    await expect(page.locator('.globe-marker').first()).toBeAttached({ timeout: 30_000 });
+    await recarregar(page);
     await abrirPomodoro(page);
     await expect(page.locator('#pomo-time')).toHaveText(/^1[45]:\d\d$/);
     await expect(page.locator('#pomo-btn-pause')).toBeVisible();
@@ -172,12 +171,10 @@ test.describe('Pomodoro', () => {
 
     // A página fica fora do ar por 20 minutos e volta.
     await pularRelogio(page, 20);
-    await page.reload();
-    await expect(page.locator('.globe-marker').first()).toBeAttached({ timeout: 30_000 });
+    await recarregar(page);
     await expect(page.locator('#hud-energy')).toHaveText('5');
 
-    await page.reload();
-    await expect(page.locator('.globe-marker').first()).toBeAttached({ timeout: 30_000 });
+    await recarregar(page);
     const save = await lerSave(page);
     expect(save.pomodorosCompleted).toBe(1);
     expect(save.energy).toBe(5);

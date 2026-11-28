@@ -1,4 +1,4 @@
-import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, concluirPartida, lerSave, lerHud } from './apoio/base.js';
+import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, concluirPartida, lerSave, lerHud, recarregar } from './apoio/base.js';
 import { jogosDeMentira, jogarMissao } from './apoio/jornada.js';
 import { sessaoFalsa, mockNuvem } from './apoio/nuvem.js';
 
@@ -14,8 +14,7 @@ test.describe('integridade do progresso', () => {
     await jogarMissao(page, 1);
     expect(await lerHud(page)).toEqual({ energia: 2, moedas: 10, missoes: '1/8' });
 
-    await page.reload();
-    await expect(page.locator('.globe-marker').first()).toBeAttached({ timeout: 30_000 });
+    await recarregar(page);
     expect(await lerHud(page)).toEqual({ energia: 2, moedas: 10, missoes: '1/8' });
 
     // Jogar de novo é revisita: não cobra energia nem paga outra vez.

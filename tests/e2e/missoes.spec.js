@@ -1,4 +1,4 @@
-import { test, expect, abrirSite } from './apoio/base.js';
+import { test, expect, abrirSite, recarregar } from './apoio/base.js';
 
 async function abrirLista(page) {
   await page.locator('#btn-menu').click();
@@ -60,8 +60,7 @@ test.describe('lista de missões', () => {
     await abrirSite(page);
     await expect(page.locator('#btn-pomodoro')).not.toHaveClass(/precisa-de-energia/);
     await page.evaluate(() => localStorage.setItem('ecoverse_save_v6', JSON.stringify({ energy: 0, coins: 25, completed: [1, 2] })));
-    await page.reload();
-    await expect(page.locator('.globe-marker').first()).toBeAttached({ timeout: 30_000 });
+    await recarregar(page);
     await expect(page.locator('#btn-pomodoro')).toHaveClass(/precisa-de-energia/);
   });
 });

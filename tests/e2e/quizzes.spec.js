@@ -1,4 +1,4 @@
-import { test, expect, abrirSite, lerSave } from './apoio/base.js';
+import { test, expect, abrirSite, lerSave, recarregar } from './apoio/base.js';
 import { abrirGaleria, responderQuiz } from './apoio/quiz.js';
 
 test.describe('quizzes dos ODS', () => {
@@ -15,14 +15,12 @@ test.describe('quizzes dos ODS', () => {
     await expect(page.locator('.quiz-ods-card.available')).toHaveCount(6);
 
     await page.evaluate(() => localStorage.setItem('ecoverse_save_v6', JSON.stringify({ energy: 3, coins: 0, completed: [1, 2, 3] })));
-    await page.reload();
-    await expect(page.locator('.globe-marker').first()).toBeAttached({ timeout: 30_000 });
+    await recarregar(page);
     await abrirGaleria(page);
     await expect(page.locator('.quiz-ods-card.available')).toHaveCount(12);
 
     await page.evaluate(() => localStorage.setItem('ecoverse_save_v6', JSON.stringify({ energy: 3, coins: 0, completed: [1, 2, 3, 4, 5] })));
-    await page.reload();
-    await expect(page.locator('.globe-marker').first()).toBeAttached({ timeout: 30_000 });
+    await recarregar(page);
     await abrirGaleria(page);
     await expect(page.locator('.quiz-ods-card.available')).toHaveCount(17);
   });

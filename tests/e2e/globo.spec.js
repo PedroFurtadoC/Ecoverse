@@ -1,4 +1,4 @@
-import { test, expect, abrirSite, marcador } from './apoio/base.js';
+import { test, expect, abrirSite, marcador, recarregar } from './apoio/base.js';
 
 const CHAVE = 'ecoverse_globo_qualidade';
 const qualidade = (page) => page.evaluate(() => document.documentElement.dataset.globo);
@@ -23,8 +23,7 @@ test.describe('globo: qualidade ajustada ao aparelho', () => {
     expect((await page.locator('#globe-wrapper canvas').boundingBox()).width).toBe(1366);
     expect(JSON.parse(await page.evaluate((chave) => localStorage.getItem(chave), CHAVE)).degrau).toBe(3);
 
-    await page.reload();
-    await expect(page.locator('.globe-marker').first()).toBeAttached({ timeout: 30_000 });
+    await recarregar(page);
     expect(await qualidade(page)).toBe('minima');
   });
 
@@ -33,9 +32,72 @@ test.describe('globo: qualidade ajustada ao aparelho', () => {
     expect(await qualidade(page)).toBe('media');
 
     await page.evaluate((chave) => localStorage.setItem(chave, '{"degrau":"x"}'), CHAVE);
-    await page.reload();
-    await expect(page.locator('.globe-marker').first()).toBeAttached({ timeout: 30_000 });
+    await recarregar(page);
     expect(['alta', 'baixa']).toContain(await qualidade(page));
+  });
+});
+
+// Centro do pino da missão na tela, ou null se o marcador saiu da face visível.
+const xDoPino = (page, missao) => page.evaluate((id) => {
+  const pino = document.querySelector(`.globe-marker[aria-label^="Missão ${id},"] .gm-pin`);
+  if (!pino) return null;
+  const caixa = pino.getBoundingClientRect();
+  return Math.round(caixa.x + caixa.width / 2);
+}, missao);
+
+test.describe('globo: balanço em torno da missão da vez', () => {
+  test('o globo vai e volta, e a missão que dá para jogar não sai da tela', async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 412, height: 915 });
+    await abrirSite(page);
+
+    // O giro inverte quando passa da abertura. Com o globo girando sem parar,
+    // como era antes, o marcador só andaria para um lado até sumir.
+    const leituras = [await xDoPino(page, 1)];
+    let viradas = 0;
+    let sentido = 0;
+    const prazo = Date.now() + 120_000;
+    while (viradas < 2 && Date.now() < prazo) {
+      await page.waitForTimeout(2000);
+      const x = await xDoPino(page, 1);
+      expect(x, 'marcador da missão 1 na face visível').not.toBeNull();
+      expect(x).toBeGreaterThan(40);
+      expect(x).toBeLessThan(372);
+      const passo = Math.sign(x - leituras.at(-1));
+      if (passo !== 0 && sentido !== 0 && passo !== sentido) viradas++;
+      if (passo !== 0) sentido = passo;
+      leituras.push(x);
+    }
+    expect(viradas, `posições do marcador: ${leituras.join(' ')}`).toBeGreaterThanOrEqual(2);
+  });
+
+  test('quem arrasta o globo fica com ele onde deixou', async ({ page }) => {
+    await abrirSite(page);
+    const y = 600;
+    expect(await page.evaluate((y) => document.elementFromPoint(700, y)?.tagName, y)).toBe('CANVAS');
+    await page.mouse.move(700, y);
+    await page.mouse.down();
+    await page.mouse.move(640, y, { steps: 5 });
+    await page.mouse.up();
+    // O arrasto tem inércia, e ela dura mais em máquina lenta: espera duas
+    // leituras iguais antes de comparar. Com o balanço ligado isso nunca viria.
+    let parado = await xDoPino(page, 1);
+    await expect.poll(async () => {
+      await page.waitForTimeout(1000);
+      const anterior = parado;
+      parado = await xDoPino(page, 1);
+      return parado !== null && parado === anterior;
+    }, { timeout: 20_000, intervals: [0] }).toBe(true);
+    await page.waitForTimeout(4000);
+    expect(Math.abs((await xDoPino(page, 1)) - parado)).toBeLessThanOrEqual(1);
+  });
+
+  test('com movimento reduzido o globo abre parado', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await abrirSite(page);
+    const parado = await xDoPino(page, 1);
+    await page.waitForTimeout(4000);
+    expect(await xDoPino(page, 1)).toBe(parado);
   });
 });
 

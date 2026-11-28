@@ -34,7 +34,8 @@ export function sessaoFalsa({ id = '00000000-0000-4000-8000-000000000001', email
 // conta, na memória do teste, e anota tudo o que o site tentou gravar.
 // rankingPorAdesao: false imita o banco de antes da migração 04, em que as
 // funções de adesão não existem. noRanking: ids de quem já aderiu.
-export async function mockNuvem(page, { perfis = {}, progresso = {}, ranking = [], falharLeitura = false, rankingPorAdesao = true, noRanking = [] } = {}) {
+// demoraDaLeitura: milissegundos que o progresso leva para responder.
+export async function mockNuvem(page, { perfis = {}, progresso = {}, ranking = [], falharLeitura = false, rankingPorAdesao = true, noRanking = [], demoraDaLeitura = 0 } = {}) {
   const nuvem = {
     perfis: { ...perfis },
     progresso: { ...progresso },
@@ -43,6 +44,7 @@ export async function mockNuvem(page, { perfis = {}, progresso = {}, ranking = [
     noRanking: new Set(noRanking),
     adesoes: [],
     falharLeitura,
+    demoraDaLeitura,
     falharGravacao: false,
     gravacoes: [],
     pomodoros: [],
@@ -76,6 +78,7 @@ export async function mockNuvem(page, { perfis = {}, progresso = {}, ranking = [
     if (url.pathname === '/rest/v1/progress') {
       if (metodo === 'GET') {
         if (nuvem.falharLeitura) return responder(rota, 503, { message: 'fora do ar' });
+        if (nuvem.demoraDaLeitura) await new Promise((r) => setTimeout(r, nuvem.demoraDaLeitura));
         const linha = nuvem.progresso[idDoFiltro(url, 'user_id')];
         return responder(rota, 200, linha ? [linha] : []);
       }

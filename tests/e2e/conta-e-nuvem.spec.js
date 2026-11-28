@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, sairDoJogo, lerSave, lerHud } from './apoio/base.js';
+import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, sairDoJogo, lerSave, lerHud, marcador } from './apoio/base.js';
 import { sessaoFalsa, mockNuvem } from './apoio/nuvem.js';
 
 const linhaDaNuvem = (userId, extra = {}) => ({
@@ -167,6 +167,22 @@ test.describe('com conta', () => {
     await abrirMenu(page);
     await expect(page.locator('#menu-user-name')).toHaveText('Eco-explorador-A4F8');
     expect(nuvem.pedidos).toContain('GET /rest/v1/progress');
+  });
+
+  test('nuvem lenta: o globo abre virado para a missão da vez da conta, não para a primeira', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const sessao = sessaoFalsa();
+    await mockNuvem(page, {
+      demoraDaLeitura: 2000,
+      progresso: { [sessao.id]: linhaDaNuvem(sessao.id, { coins: 40, completed: [1, 2, 3, 4], achievements: ['first_mission', 'missions_3'] }) }
+    });
+    await abrirSite(page, { extras: { [sessao.chave]: sessao.valor } });
+
+    // A missão 5 fica em Madagascar, do outro lado do globo para quem olha a
+    // Amazônia: o marcador dela só existe na página se a câmera virou.
+    await expect(marcador(page, 5)).toHaveClass(/available/);
+    await expect(marcador(page, 5).locator('.gm-label')).toBeVisible();
+    expect(await lerHud(page)).toEqual({ energia: 3, moedas: 40, missoes: '4/8' });
   });
 
   test('progresso jogado sem conta só entra na conta se a pessoa aceitar', async ({ page }) => {

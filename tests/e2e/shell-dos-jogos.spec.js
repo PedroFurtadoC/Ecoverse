@@ -1,4 +1,4 @@
-import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, sairDoJogo, lerSave } from './apoio/base.js';
+import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, sairDoJogo, lerSave, recarregar } from './apoio/base.js';
 import { jogarTriagem } from './apoio/jornada.js';
 
 const SPRITES = '**/assets/sprites/**';
@@ -263,8 +263,7 @@ test.describe('partida: início, pausa e saída', () => {
     expect(save.perfectMinigames ?? 0).toBe(0);
 
     await page.evaluate(() => localStorage.clear());
-    await page.reload();
-    await expect(page.locator('.globe-marker').first()).toBeAttached({ timeout: 30_000 });
+    await recarregar(page);
     await jogarTriagem(page, { acertos: 4 });
     await expect(cena).toHaveAttribute('data-resultado', 'derrota');
     await page.locator('#mg-resultado-continuar').click();

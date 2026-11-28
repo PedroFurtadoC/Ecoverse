@@ -1,4 +1,4 @@
-import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, concluirPartida, lerSave, lerHud } from './apoio/base.js';
+import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, concluirPartida, lerSave, lerHud, recarregar } from './apoio/base.js';
 import { jogosDeMentira, jogarMissao, fazerPomodoro, fecharPomodoro, jogarTriagemPerfeita } from './apoio/jornada.js';
 import { ACHIEVEMENTS, MISSIONS, QUIZ_ODS_DATA } from '../../src/js/config/data.js';
 
@@ -97,8 +97,7 @@ test.describe('conquistas', () => {
     await expect(page.locator('.achievement-card.locked')).toHaveCount(0);
 
     const antes = await lerSave(page);
-    await page.reload();
-    await expect(page.locator('.globe-marker').first()).toBeAttached({ timeout: 30_000 });
+    await recarregar(page);
     const depois = await lerSave(page);
     expect([...depois.achievements].sort()).toEqual([...antes.achievements].sort());
     expect(depois.coins).toBe(antes.coins);
