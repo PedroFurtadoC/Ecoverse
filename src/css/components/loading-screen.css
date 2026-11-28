@@ -11,7 +11,7 @@
   padding: env(safe-area-inset-top, 0px) var(--space-4) env(safe-area-inset-bottom, 0px);
   background: var(--c-bg-dark);
   overflow: hidden;
-  transition: opacity 0.8s ease;
+  transition: opacity 0.5s ease;
 }
 
 #loading-screen.fade-out {

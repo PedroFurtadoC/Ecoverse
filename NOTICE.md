@@ -25,7 +25,7 @@ As estatísticas das missões e das dicas da tela de carregamento citam a fonte 
 
 ## Imagens
 
-As fotos das missões (`public/assets/photo-*`) e a textura do globo (`public/assets/earth-texture.webp`) são de terceiros e não entram na licença MIT. Todas têm licença livre e mostram o lugar real de cada missão. O jogo exibe o crédito no canto da foto e reúne todos na janela Sobre; o registro completo fica aqui.
+As fotos das missões (`public/assets/photo-*`) e a textura do globo (`public/assets/earth-texture.webp` e a versão reduzida `earth-texture-2k.webp`) são de terceiros e não entram na licença MIT. Todas têm licença livre e mostram o lugar real de cada missão. O jogo exibe o crédito no canto da foto e reúne todos na janela Sobre; o registro completo fica aqui.
 
 | Missão | Lugar da foto | Autor | Licença |
 |---|---|---|---|

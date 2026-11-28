@@ -445,11 +445,18 @@ const TIPS = [
 // de cache separadas no navegador, então pré-carregar sem marcar o modo
 // fazia a textura descer duas vezes: uma na tela de carregamento e
 // outra quando o globo monta. Por isso a entrada carrega o modo junto.
-const GLOBE_TEXTURE = 'assets/earth-texture.webp';
+//
+// No celular a versão de 2048 px basta para o tamanho em que o globo aparece
+// e pesa um quarto da de 4096 px. A mesma regra de largura está nos dois
+// <link rel="preload"> do index.html: se mudar aqui, mude lá.
+const TELA_ESTREITA = '(max-width: 820px)';
+const GLOBE_TEXTURE = typeof matchMedia === 'function' && matchMedia(TELA_ESTREITA).matches
+  ? 'assets/earth-texture-2k.webp'
+  : 'assets/earth-texture.webp';
 
 // A textura é a Blue Marble Next Generation de outubro de 2004, com relevo e
 // batimetria, reduzida para 4096 × 2048 (a mesma que vem nos exemplos do
-// three-globe). A NASA pede o crédito ao NASA Earth Observatory.
+// three-globe). A de 2048 × 1024 foi reduzida a partir dela. A NASA pede o crédito ao NASA Earth Observatory.
 const GLOBE_TEXTURE_CREDIT = {
   author: 'Reto Stöckli, NASA Earth Observatory',
   license: 'Domínio público',

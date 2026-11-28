@@ -30,10 +30,29 @@ function listaParaOffline() {
   };
 }
 
+// Pede o código do globo já no HTML. Ele é um import() do main.js, então o
+// navegador só o descobriria depois de baixar e rodar o pacote do app; em
+// rede lenta isso custa alguns segundos de espera à toa. A prioridade é
+// baixa para ele não disputar banda com o que desenha a primeira tela.
+function globoDesdeOComeco() {
+  return {
+    name: 'ecoverse-globo-desde-o-comeco',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, { bundle }) {
+        const globo = Object.values(bundle ?? {}).find((pedaco) => pedaco.type === 'chunk' && pedaco.name === 'globe');
+        if (!globo) return [];
+        return [{ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, fetchpriority: 'low', href: `/${globo.fileName}` }, injectTo: 'head' }];
+      }
+    }
+  };
+}
+
 export default defineConfig({
   root: '.',
   publicDir: 'public',
-  plugins: [listaParaOffline()],
+  plugins: [listaParaOffline(), globoDesdeOComeco()],
   resolve: {
     // O globo usa uma fração do que as bibliotecas dele importam. Estes três
     // módulos somam perto de metade do pacote do globo e só atendem recursos

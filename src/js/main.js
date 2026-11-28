@@ -431,13 +431,23 @@ MiniGames.configurar({
 // Pré-carrega o módulo Globe.GL em paralelo com a tela de carregamento.
 const globePromise = import('globe.gl');
 
-async function initGlobe() {
+// comTextura diz se a textura chegou na pré-carga. O three-globe só mostra o
+// globo e os marcadores depois que ela carrega; se ela falhou, esperar seria
+// deixar a tela vazia para sempre. Nesse caso o globo abre liso, com as
+// missões no lugar, e a textura entra se uma nova tentativa der certo.
+async function initGlobe({ comTextura = true } = {}) {
   const width = window.innerWidth;
   const height = window.innerHeight;
 
   const { default: Globe } = await globePromise;
 
-  globe = new Globe(globeWrapper)
+  let avisarPronto;
+  const pronto = new Promise((resolve) => { avisarPronto = resolve; });
+
+  // O globo entra crescendo e girando; quem pediu movimento reduzido o
+  // recebe já no lugar.
+  globe = new Globe(globeWrapper, { waitForGlobeReady: comTextura, animateIn: !prefersReducedMotion.matches })
+    .onGlobeReady(avisarPronto)
     .globeImageUrl(GLOBE_TEXTURE)
     .showAtmosphere(true)
     .atmosphereColor('#4dd0e1')
@@ -527,6 +537,10 @@ async function initGlobe() {
     globe.width(window.innerWidth).height(window.innerHeight);
     if (particleCanvas && ctx) resizeCanvas();
   });
+
+  // Quem chamou só segue com o globo já na tela. O prazo é para a abertura
+  // não ficar presa se a textura demorar a ser lida.
+  if (comTextura) await Promise.race([pronto, delay(3000)]);
 }
 
 function getMissionMarkers() {
@@ -1058,21 +1072,61 @@ function showTip() {
   tipEl.style.animation = 'tipFade 2.5s ease-in-out'; tipIndex++;
 }
 
-async function loadAssets() {
+// Abertura. As imagens, o código do globo e a conferência da conta andam ao
+// mesmo tempo, e a tela de carregamento só sai com o globo já desenhado.
+// Antes ela saía quando as imagens chegavam, e em rede lenta a pessoa ficava
+// alguns segundos olhando o fundo vazio.
+async function abrir() {
   showTip(); tipInterval = setInterval(showTip, 2500);
-  let loaded = 0; const total = ASSET_LIST.length;
-  const tick = () => { loaded++; setProgress(Math.round((loaded / total) * 100)); };
+
+  // O anel conta o que de fato falta: cada imagem, o código do globo, a
+  // conta conferida e o globo montado.
+  const total = ASSET_LIST.length + 3;
+  let feitos = 0;
+  let texturaChegou = true;
+  const passo = () => { feitos++; setProgress(Math.min(99, Math.round((feitos / total) * 100))); };
+
   // Pré-carga via Image(): entra no cache HTTP normal e os <img> reusam sem
   // refetch. Entradas que vêm como objeto trazem o modo de CORS junto, para
   // a chave de cache bater com a de quem vai consumir o arquivo depois.
-  const promises = ASSET_LIST.map((item) => new Promise((resolve) => {
+  const imagens = Promise.all(ASSET_LIST.map((item) => new Promise((resolve) => {
     const { url, crossOrigin } = typeof item === 'string' ? { url: item } : item;
     const img = new Image();
     if (crossOrigin) img.crossOrigin = crossOrigin;
-    img.onload = img.onerror = () => { tick(); resolve(); };
+    img.onload = () => { passo(); resolve(); };
+    img.onerror = () => {
+      if (url === GLOBE_TEXTURE) texturaChegou = false;
+      passo(); resolve();
+    };
     img.src = url;
-  }));
-  await Promise.all(promises);
+  })));
+  globePromise.then(passo, () => {});
+
+  prepararJogo();
+  const conta = conferirConta().then(passo);
+
+  await imagens;
+  let globoNoAr = true;
+  try {
+    await initGlobe({ comTextura: texturaChegou });
+  } catch (erro) {
+    // Sem WebGL, ou com o código do globo barrado pela rede, o jogo abre
+    // assim mesmo: a lista de missões do menu alcança as oito.
+    globoNoAr = false;
+    console.warn('[main] o globo não abriu:', erro);
+  }
+  passo();
+  await conta;
+  // A conta pode ter trazido progresso depois de o globo montar: os
+  // marcadores e a câmera acompanham, para abrir na missão certa.
+  refreshGlobeMarkers();
+  mirarNaMissaoDaVez();
+  syncHUDImmediate();
+
+  // Dois quadros garantem o globo desenhado antes de a cortina subir. O
+  // prazo cobre a aba em segundo plano, onde os quadros não vêm.
+  await Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), delay(600)]);
+
   clearInterval(tipInterval);
   setProgress(100);
   if (tipEl) {
@@ -1081,16 +1135,16 @@ async function loadAssets() {
     completeEl.className = 'loading-complete-text'; completeEl.textContent = 'Pronto';
     tipEl.parentElement.appendChild(completeEl);
   }
-  await delay(1200);
+  await delay(350);
   if (loadScreen) loadScreen.classList.add('fade-out');
   if (gameContainer) gameContainer.classList.add('visible');
-  await delay(900);
+  await delay(500);
   if (loadScreen) loadScreen.style.display = 'none';
-  await startGame();
+  if (!globoNoAr) showToast('O globo não abriu neste aparelho. As missões estão no menu, em Missões.', 'info');
 }
 
 // Roda o merge nuvem ↔ local. Centraliza a lógica usada em três momentos:
-// 1) boot (startGame, quando o user está logado)
+// 1) boot (conferirConta, quando o user está logado)
 // 2) aba voltando ao foco (visibilitychange)
 // 3) push em tempo real do Supabase Realtime
 //
@@ -1184,7 +1238,8 @@ function resetLocalGame() {
 // boot (uma via listener, outra via .then): idempotente, mas desperdício.
 let bootSyncReady = false;
 
-async function startGame() {
+// O que não depende de rede: o save deste navegador e os sistemas do jogo.
+function prepararJogo() {
   loadState();
   AchievementSystem.init(state.achievements);
   QuizODS.init({ onChange: () => { persist(); conferirBiomas(); } });
@@ -1194,11 +1249,13 @@ async function startGame() {
   resizeCanvas();
   // Save antigo pode ter progresso que já vale uma conquista ainda não dada.
   checkAchievements();
+}
 
-  // Boot bloqueante: aguarda Auth + reconciliação ANTES de mostrar o globo
-  // com dados desatualizados. Timeout de 4s garante que rede ruim não
-  // congela o boot: se cair o timeout, o app sobe com state local e o
-  // sync continua em background (visibilitychange + Realtime cobrem depois).
+// Confere a conta e junta o progresso da nuvem antes de o jogo aparecer, para
+// o globo não abrir com dado antigo. O prazo de 4 s garante que rede ruim
+// não segura a abertura: se ele vencer, o jogo sobe com o save local e a
+// conferência continua por trás (a volta do foco e o tempo real cobrem depois).
+function conferirConta() {
   const authBoot = Auth.init()
     .then(async (user) => {
       if (!user) return;
@@ -1210,13 +1267,11 @@ async function startGame() {
     .catch((err) => console.warn('[main] boot auth falhou:', err))
     .finally(() => { bootSyncReady = true; });
 
-  const timeout = new Promise((r) => setTimeout(r, 4000));
-  await Promise.race([authBoot, timeout]);
-  // Se o timeout venceu, libera o gate mesmo assim, listener subsequente
-  // pode tratar o auth quando finalmente resolver.
-  bootSyncReady = true;
-
-  await initGlobe();
+  return Promise.race([authBoot, delay(4000)]).then(() => {
+    // Se o prazo venceu, libera o portão mesmo assim: o listener de conta
+    // trata o resultado quando ele chegar.
+    bootSyncReady = true;
+  });
 }
 
 // Handler de push do Realtime. Aplica direto via applyCloudState e
@@ -1275,4 +1330,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.ready.then(() => setTimeout(() => MiniGames.aquecer(), 8000));
 }
 
-loadAssets();
+abrir();
