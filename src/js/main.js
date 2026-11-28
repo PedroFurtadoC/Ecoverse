@@ -486,9 +486,19 @@ async function initGlobe() {
       return el;
     });
 
-  // Auto-rotate respeitando preferência de movimento reduzido.
+  // O globo balança devagar em torno do lugar para onde o jogo apontou a
+  // câmera, em vez de girar sem parar. Girando, o marcador da missão saía da
+  // tela em poucos segundos, e no celular o nome dele aparecia cortado na
+  // borda. Quem pediu movimento reduzido fica com o globo parado.
   globe.controls().autoRotate = !prefersReducedMotion.matches;
-  globe.controls().autoRotateSpeed = 0.5;
+  globe.controls().autoRotateSpeed = VELOCIDADE_DO_BALANCO;
+  // Quem arrasta o globo assume o controle: ele fica onde a pessoa deixou.
+  globe.controls().addEventListener('start', () => {
+    centroDoBalanco = null;
+    clearTimeout(resumeRotateTimer);
+    globe.controls().autoRotate = false;
+  });
+  setInterval(balancarGlobo, 300);
   globe.controls().enableDamping = true;
   globe.controls().dampingFactor = 0.1;
 
@@ -500,13 +510,7 @@ async function initGlobe() {
 
   ajustarQualidade(globe, { podeMedir: () => !document.hidden && !MiniGames.estaAberto() });
 
-  // Start looking at first available mission
-  const firstAvailable = MISSIONS.find(m => getNodeState(m) === 'available');
-  if (firstAvailable) {
-    globe.pointOfView({ lat: firstAvailable.lat, lng: firstAvailable.lng, altitude: 2.2 }, 0);
-  } else {
-    globe.pointOfView({ lat: -3.4653, lng: -62.2159, altitude: 2.2 }, 0);
-  }
+  mirarNaMissaoDaVez();
 
   globe
     .arcsData(buildArcData())
@@ -571,9 +575,41 @@ function flyToMission(mission) {
   clearTimeout(resumeRotateTimer);
   if (prefersReducedMotion.matches) return;
   resumeRotateTimer = setTimeout(() => {
+    centroDoBalanco = mission.lng;
     globe.controls().autoRotate = true;
-    globe.controls().autoRotateSpeed = 0.15;
+    globe.controls().autoRotateSpeed = VELOCIDADE_DO_BALANCO;
   }, 5000);
+}
+
+// A câmera abre virada para a missão que dá para jogar, e o balanço fica
+// preso nela.
+function mirarNaMissaoDaVez() {
+  if (!globe) return;
+  const daVez = MISSIONS.find((m) => getNodeState(m) === 'available');
+  if (daVez) {
+    globe.pointOfView({ lat: daVez.lat, lng: daVez.lng, altitude: 2.2 }, 0);
+    centroDoBalanco = daVez.lng;
+  } else {
+    // Com tudo concluído não há missão para manter à vista: o globo gira livre.
+    globe.pointOfView({ lat: -3.4653, lng: -62.2159, altitude: 2.2 }, 0);
+    centroDoBalanco = null;
+  }
+}
+
+// Longitude em torno da qual o globo balança; null deixa girar livre.
+let centroDoBalanco = null;
+const VELOCIDADE_DO_BALANCO = 0.2;
+const ABERTURA_DO_BALANCO = 12;
+
+// Quando a câmera se afasta do centro mais do que a abertura, o giro inverte.
+// Velocidade positiva leva a câmera para oeste, então o sinal acompanha o
+// lado para onde ela escapou.
+function balancarGlobo() {
+  if (!globe || centroDoBalanco === null) return;
+  const controles = globe.controls();
+  if (!controles.autoRotate) return;
+  const desvio = ((globe.pointOfView().lng - centroDoBalanco + 540) % 360) - 180;
+  if (Math.abs(desvio) > ABERTURA_DO_BALANCO) controles.autoRotateSpeed = Math.sign(desvio) * VELOCIDADE_DO_BALANCO;
 }
 
 // Árvores plantadas no globo (pontos verdes acumulados a cada missão)
