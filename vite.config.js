@@ -1,4 +1,7 @@
 import { defineConfig } from 'vite';
+import { fileURLToPath } from 'node:url';
+
+const vazio = (arquivo) => fileURLToPath(new URL(`./src/js/vazios/${arquivo}`, import.meta.url));
 
 // Lista o JavaScript e o CSS do build em offline.json. O service worker lê
 // essa lista ao instalar e guarda tudo, inclusive o código dos minigames,
@@ -31,6 +34,16 @@ export default defineConfig({
   root: '.',
   publicDir: 'public',
   plugins: [listaParaOffline()],
+  resolve: {
+    // O globo usa uma fração do que as bibliotecas dele importam. Estes três
+    // módulos somam perto de metade do pacote do globo e só atendem recursos
+    // que o Ecoverse não liga (WebGPU, mapa de calor e grade de hexágonos).
+    alias: [
+      { find: /^three\/webgpu$/, replacement: vazio('three-webgpu.js') },
+      { find: /^three\/tsl$/, replacement: vazio('three-tsl.js') },
+      { find: /^h3-js$/, replacement: vazio('h3.js') }
+    ]
+  },
   build: {
     outDir: 'dist',
     emptyOutDir: true,
