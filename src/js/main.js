@@ -137,12 +137,13 @@ function openModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
   if (!document.querySelector('.modal-overlay.active')) focoAntesDoModal = document.activeElement;
+  const jaAberta = el.classList.contains('active');
+  el.classList.add('active');
   // Em tela baixa a janela rola. Sem voltar ao começo, ela reabria onde a
   // anterior tinha sido deixada, com o título e o botão de fechar fora da vista.
-  if (!el.classList.contains('active')) {
+  if (!jaAberta) {
     for (const janela of el.querySelectorAll('.modal')) janela.scrollTop = 0;
   }
-  el.classList.add('active');
   requestAnimationFrame(() => focaveisDe(el)[0]?.focus({ preventScroll: true }));
 }
 
