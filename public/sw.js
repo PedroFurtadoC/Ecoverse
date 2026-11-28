@@ -39,6 +39,26 @@ async function savePageAndBuild() {
   await Promise.all([...arquivos, FONTE].map((arquivo) => cache.add(arquivo).catch(() => {})));
 }
 
+// Logo, ícones e a textura do globo também carregam antes de o service worker
+// assumir a página na primeira visita. A página manda a lista do que já
+// baixou, e o que for imagem, fonte ou manifesto do site entra no cache aqui.
+// Sem isso o site abria sem internet com os ícones quebrados e sem o globo.
+self.addEventListener('message', (event) => {
+  const { tipo, arquivos } = event.data ?? {};
+  if (tipo !== 'guardar' || !Array.isArray(arquivos)) return;
+  event.waitUntil(saveLoaded(arquivos).catch(() => {}));
+});
+
+async function saveLoaded(arquivos) {
+  const cache = await caches.open(CACHE_VERSION);
+  const estaticos = arquivos.filter((caminho) =>
+    typeof caminho === 'string' && STATIC_PATTERNS.some((pattern) => pattern.test(caminho)));
+  await Promise.all(estaticos.map(async (caminho) => {
+    if (await cache.match(caminho, { ignoreVary: true })) return;
+    await cache.add(caminho).catch(() => {});
+  }));
+}
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>

@@ -1325,9 +1325,22 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => { /* ignore */ });
   });
-  // Com o service worker no controle e o globo já na tela, os jogos descem
-  // em segundo plano e ficam guardados para abrir sem internet.
-  navigator.serviceWorker.ready.then(() => setTimeout(() => MiniGames.aquecer(), 8000));
 }
 
-abrir();
+const aberto = abrir();
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  Promise.all([navigator.serviceWorker.ready, aberto]).then(([registro]) => {
+    // Na primeira visita, o que a abertura baixou não passou pelo service
+    // worker, que ainda não existia. A lista vai para ele guardar, senão o
+    // site abriria sem internet com os ícones quebrados e sem o globo.
+    const baixados = performance.getEntriesByType('resource')
+      .map((recurso) => new URL(recurso.name))
+      .filter((url) => url.origin === location.origin)
+      .map((url) => url.pathname);
+    registro.active?.postMessage({ tipo: 'guardar', arquivos: [...new Set(baixados)] });
+    // Com o globo já na tela, os jogos descem em segundo plano e também
+    // ficam guardados.
+    setTimeout(() => MiniGames.aquecer(), 8000);
+  });
+}
