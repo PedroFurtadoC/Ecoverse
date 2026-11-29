@@ -13,11 +13,16 @@ test.describe('globo: qualidade ajustada ao aparelho', () => {
       window.cancelAnimationFrame = (id) => clearTimeout(id);
     });
     await abrirSite(page);
-    expect(await qualidade(page)).toBe('alta');
-    const cheia = await larguraDoCanvas(page);
+    // Com placa de vídeo o globo abre em resolução cheia. Sem ela (o servidor
+    // dos testes desenha pela CPU), já abre dois degraus abaixo.
+    const inicial = await qualidade(page);
+    expect(['alta', 'baixa']).toContain(inicial);
+    const noComeco = await larguraDoCanvas(page);
 
     await expect.poll(() => qualidade(page), { timeout: 60_000, intervals: [500] }).toBe('minima');
-    expect(await larguraDoCanvas(page)).toBeLessThan(cheia * 0.5);
+    const noFim = await larguraDoCanvas(page);
+    expect(noFim).toBeLessThan(noComeco);
+    expect(noFim).toBeLessThanOrEqual(Math.ceil(1366 * 0.4) + 1);
     // O que é HTML continua no lugar e nítido: só o desenho do planeta muda.
     await expect(marcador(page, 1)).toBeAttached();
     expect((await page.locator('#globe-wrapper canvas').boundingBox()).width).toBe(1366);

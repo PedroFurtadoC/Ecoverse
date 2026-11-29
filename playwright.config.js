@@ -12,9 +12,14 @@ const EM_DEV = process.env.E2E_DEV === '1';
 // O globo é WebGL. No headless antigo ele roda por software e trava a página
 // quando vários testes rodam juntos; o Chromium completo usa a placa de vídeo
 // quando existe, e cai para software sozinho onde não existe (CI).
+// E2E_SEM_PLACA=1 força o desenho pela CPU, para rodar em casa como roda no CI.
 const NAVEGADOR = {
   channel: 'chromium',
-  launchOptions: { args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=default'] }
+  launchOptions: {
+    args: process.env.E2E_SEM_PLACA === '1'
+      ? ['--disable-gpu']
+      : ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=default']
+  }
 };
 
 export default defineConfig({
