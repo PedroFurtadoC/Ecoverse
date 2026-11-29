@@ -1,4 +1,4 @@
-import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, concluirPartida, fecharRecompensa, lerSave } from './apoio/base.js';
+import { test, expect, abrirSite, abrirCardDaMissao, iniciarMissao, concluirPartida, fecharRecompensa, janelaAssentada, lerSave } from './apoio/base.js';
 import { jogosDeMentira } from './apoio/jornada.js';
 import { abrirGaleria, responderQuiz } from './apoio/quiz.js';
 
@@ -9,6 +9,7 @@ async function abrirBiomas(page) {
   await page.locator('#btn-impact').click();
   await expect(page.locator('#modal-biomes')).toHaveClass(/active/);
   await expect(page.locator('.imp-cartao')).toHaveCount(8);
+  await janelaAssentada(page);
 }
 
 test.describe('Ecoverse Impact: os biomas', () => {

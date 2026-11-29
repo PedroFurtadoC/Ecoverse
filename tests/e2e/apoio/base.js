@@ -15,7 +15,9 @@ export const test = base.extend({
       const url = rota.request().url();
       if (url.startsWith('http://localhost:') || url.startsWith('data:') || url.startsWith('blob:')) return rota.continue();
       if (FONTES_DO_GOOGLE.test(url)) return rota.fulfill({ status: 200, contentType: 'text/css', body: '' });
-      if (url.startsWith(SUPABASE_FALSO)) {
+      // Pela origem, e não pelo começo do texto: assim um endereço que só
+      // comece igual não passa por Supabase de teste.
+      if (new URL(url).origin === SUPABASE_FALSO) {
         return rota.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"sem mock"}' });
       }
       barrados.push(url);
@@ -61,6 +63,17 @@ export async function esperarAbertura(page) {
   await expect(page.locator('#game-container')).toHaveClass(/visible/, { timeout: 30_000 });
   await expect(page.locator('.globe-marker').first()).toBeAttached({ timeout: 30_000 });
   await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30_000 });
+}
+
+// A janela entra crescendo, em 0,4 s. Numa máquina lenta a animação demora a
+// começar, e quem mede botão antes do fim pega a janela ainda encolhida.
+export async function janelaAssentada(page) {
+  await expect.poll(() => page.evaluate(() =>
+    [...document.querySelectorAll('.modal-overlay.active')]
+      .flatMap((janela) => janela.getAnimations({ subtree: true }))
+      .filter((a) => a.playState !== 'finished' && Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity))
+      .length
+  ), { timeout: 15_000 }).toBe(0);
 }
 
 export async function recarregar(page) {

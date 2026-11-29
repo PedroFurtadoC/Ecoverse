@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect, abrirSite, lerSave, recarregar } from './apoio/base.js';
+import { test, expect, abrirSite, janelaAssentada, lerSave, recarregar } from './apoio/base.js';
 
 const quiz = (score, perfect = false) => ({ score, perfect, attempts: 1 });
 const NO_MEIO = {
@@ -24,6 +24,7 @@ async function abrirJornada(page) {
   await page.locator('[data-menu-action="journey"]').click();
   await expect(jornada(page)).toHaveClass(/active/);
   await expect(page.locator('.jor-topo__titulo')).toBeVisible();
+  await janelaAssentada(page);
 }
 
 async function violacoes(page) {

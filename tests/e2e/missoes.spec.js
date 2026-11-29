@@ -1,9 +1,10 @@
-import { test, expect, abrirSite, recarregar } from './apoio/base.js';
+import { test, expect, abrirSite, janelaAssentada, recarregar } from './apoio/base.js';
 
 async function abrirLista(page) {
   await page.locator('#btn-menu').click();
   await page.locator('[data-menu-action="missions"]').click();
   await expect(page.locator('#modal-missions')).toHaveClass(/active/);
+  await janelaAssentada(page);
 }
 
 test.describe('lista de missões', () => {

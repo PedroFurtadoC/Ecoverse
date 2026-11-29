@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect, abrirSite, lerSave, lerHud } from './apoio/base.js';
+import { test, expect, abrirSite, janelaAssentada, lerSave, lerHud } from './apoio/base.js';
 import { painel, relatorio, APELIDO_DO_JOGADOR } from '../../src/js/modules/squad/demo.js';
 
 // Texto que só existe no pacote do protótipo: serve para saber se ele foi baixado.
@@ -29,6 +29,7 @@ async function abrirTurma(page, { relogioParado = false } = {}) {
   if (relogioParado) await page.clock.runFor(500);
   await expect(page.locator('#modal-squad')).toHaveClass(/active/);
   await expect(page.locator('#squad-corpo .sq')).toBeVisible();
+  await janelaAssentada(page);
 }
 
 // Pula o relógio do aparelho e deixa passar só o último segundo, para o

@@ -2,7 +2,7 @@
 // as expõe na página) e joga pela interface: clique nos botões ou teclado,
 // lendo o item da vez em data-item, data-vez e data-situacao.
 
-import { expect } from './base.js';
+import { expect, janelaAssentada } from './base.js';
 import { EXPERIMENTOS, experimentoPorId } from '../../../src/js/modules/ecolab/catalogo.js';
 import { estrelasPorErros, estrelasPorRastro } from '../../../src/js/modules/ecolab/progresso.js';
 
@@ -19,6 +19,7 @@ export async function abrirEcoLab(page) {
   await page.locator('[data-menu-action="ecolab"]').click();
   await expect(page.locator('#modal-ecolab')).toHaveClass(/active/);
   await expect(page.locator('.ecolab-cartao')).toHaveCount(EXPERIMENTOS.length);
+  await janelaAssentada(page);
 }
 
 export async function abrirExperimento(page, id, { jogar = true } = {}) {
