@@ -1,6 +1,6 @@
 import '../css/main.css';
-import { MISSIONS, TIPS, ASSET_LIST, GLOBE_TEXTURE, GLOBE_TEXTURE_CREDIT, POMODORO_CONFIG, TEAM } from './config/data.js';
-import { state, saveState, loadState, resetState, getLocalOwner, setLocalOwner, clearLocalOwner, applyCloudState, hasMeaningfulProgress, progressScore, toCloudSnapshot } from './store/state.js';
+import { GAME_CONFIG, MISSIONS, TIPS, ASSET_LIST, GLOBE_TEXTURE, GLOBE_TEXTURE_CREDIT, POMODORO_CONFIG, TEAM } from './config/data.js';
+import { state, saveState, loadState, resetState, getLocalOwner, setLocalOwner, clearLocalOwner, applyCloudState, applySaveFromOtherTab, hasMeaningfulProgress, progressScore, toCloudSnapshot } from './store/state.js';
 import { on, EVENTS } from './store/events.js';
 import { Pomodoro } from './modules/pomodoro.js';
 import { MiniGames } from './modules/minigames.js';
@@ -10,6 +10,9 @@ import * as Auth from './services/auth.js';
 import * as Sync from './services/sync.js';
 import * as AuthUI from './modules/auth-ui.js';
 import { escapeHtml } from './utils/html.js';
+import { biomasQueAvancaram, retratoDoProgresso, ETAPAS } from './modules/impacto/etapas.js';
+import { squadLigado } from './modules/squad/chave.js';
+import { ajustarQualidade } from './modules/globo-qualidade.js';
 
 // Modo de teste: `?dev=free` na URL libera as missões pra revisar o jogo:
 // todas abertas, sem custo de energia, e nenhuma partida conta como concluída
@@ -78,21 +81,36 @@ function animateHUD() {
   const diff = state.impact - displayImpact;
   if (Math.abs(diff) > 0.02) { displayImpact += diff * 0.12; done = false; }
   else displayImpact = state.impact;
-  hudImpact.textContent = displayImpact.toFixed(1);
+  hudImpact.textContent = pontosDeImpacto(displayImpact);
   const prog = state.completed.length;
   hudProgress.style.width = ((prog / MISSIONS.length) * 100) + '%';
   hudProgressText.textContent = `${prog}/${MISSIONS.length}`;
+  atualizarChamadaDoPomodoro();
   hudAnimFrame = done ? null : requestAnimationFrame(animateHUD);
 }
 
 function updateHUD() { if (!hudAnimFrame) hudAnimFrame = requestAnimationFrame(animateHUD); }
 
+// O impacto é um indicador do jogo, proporcional à dificuldade da missão.
+// Não é medição de emissões, então não leva unidade.
+function pontosDeImpacto(valor) {
+  return Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
+// O botão do Pomodoro só chama atenção quando falta energia para a próxima
+// missão. Pulsando o tempo todo, ele vira ruído.
+function atualizarChamadaDoPomodoro() {
+  const proxima = MISSIONS.find((m) => !state.completed.includes(m.id));
+  $('#btn-pomodoro')?.classList.toggle('precisa-de-energia', Boolean(proxima) && state.energy < proxima.costEnergy);
+}
+
 function syncHUDImmediate() {
   displayEnergy = state.energy; displayCoins = state.coins; displayImpact = state.impact;
   hudEnergy.textContent = state.energy; hudCoins.textContent = state.coins;
-  hudImpact.textContent = state.impact.toFixed(1);
+  hudImpact.textContent = pontosDeImpacto(state.impact);
   hudProgress.style.width = ((state.completed.length / MISSIONS.length) * 100) + '%';
   hudProgressText.textContent = `${state.completed.length}/${MISSIONS.length}`;
+  atualizarChamadaDoPomodoro();
 }
 
 function showToast(msg, type = 'info') {
@@ -119,7 +137,13 @@ function openModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
   if (!document.querySelector('.modal-overlay.active')) focoAntesDoModal = document.activeElement;
+  const jaAberta = el.classList.contains('active');
   el.classList.add('active');
+  // Em tela baixa a janela rola. Sem voltar ao começo, ela reabria onde a
+  // anterior tinha sido deixada, com o título e o botão de fechar fora da vista.
+  if (!jaAberta) {
+    for (const janela of el.querySelectorAll('.modal')) janela.scrollTop = 0;
+  }
   requestAnimationFrame(() => focaveisDe(el)[0]?.focus({ preventScroll: true }));
 }
 
@@ -213,6 +237,7 @@ if (hudProgressEl) {
 }
 
 function openEasterEgg() {
+  if (MiniGames.estaAberto()) return;
   // Fecha qualquer modal aberto pra não ficar empilhado por cima.
   $$('.modal-overlay.active').forEach((m) => m.classList.remove('active'));
   showToast('🥚 Easter egg encontrado! Triagem relâmpago.', 'success');
@@ -271,6 +296,11 @@ $$('[data-menu-action]').forEach((btn) => {
     // (links na checkbox de consentimento): nesses casos não há menu aberto.
     closeModal('modal-menu');
     const open = (id) => setTimeout(() => openModal(id), 220);
+    if (action === 'missions')    setTimeout(() => openMissionsList(), 220);
+    if (action === 'journey')     setTimeout(() => openJourney(), 220);
+    if (action === 'biomes')      setTimeout(() => openBiomes(), 220);
+    if (action === 'ecolab')      setTimeout(() => openEcoLab(), 220);
+    if (action === 'squad')       setTimeout(() => openSquad(), 220);
     if (action === 'donate')      open('modal-donate');
     if (action === 'about')       setTimeout(() => { renderTeam(); renderCredits(); openModal('modal-about'); }, 220);
     if (action === 'auth')        open('modal-auth');
@@ -396,17 +426,34 @@ function getNodeState(mission) {
   return 'locked';
 }
 
+// Com um minigame na tela o globo fica escondido atrás dele: parar o desenho
+// devolve CPU e placa de vídeo para o jogo.
+MiniGames.configurar({
+  aoAbrir: () => globe?.pauseAnimation(),
+  aoFechar: () => globe?.resumeAnimation()
+});
+
 // Setup do globo (Globe.GL + Three.js)
 // Pré-carrega o módulo Globe.GL em paralelo com a tela de carregamento.
 const globePromise = import('globe.gl');
 
-async function initGlobe() {
+// comTextura diz se a textura chegou na pré-carga. O three-globe só mostra o
+// globo e os marcadores depois que ela carrega; se ela falhou, esperar seria
+// deixar a tela vazia para sempre. Nesse caso o globo abre liso, com as
+// missões no lugar, e a textura entra se uma nova tentativa der certo.
+async function initGlobe({ comTextura = true } = {}) {
   const width = window.innerWidth;
   const height = window.innerHeight;
 
   const { default: Globe } = await globePromise;
 
-  globe = new Globe(globeWrapper)
+  let avisarPronto;
+  const pronto = new Promise((resolve) => { avisarPronto = resolve; });
+
+  // O globo entra crescendo e girando; quem pediu movimento reduzido o
+  // recebe já no lugar.
+  globe = new Globe(globeWrapper, { waitForGlobeReady: comTextura, animateIn: !prefersReducedMotion.matches })
+    .onGlobeReady(avisarPronto)
     .globeImageUrl(GLOBE_TEXTURE)
     .showAtmosphere(true)
     .atmosphereColor('#4dd0e1')
@@ -455,9 +502,19 @@ async function initGlobe() {
       return el;
     });
 
-  // Auto-rotate respeitando preferência de movimento reduzido.
+  // O globo balança devagar em torno do lugar para onde o jogo apontou a
+  // câmera, em vez de girar sem parar. Girando, o marcador da missão saía da
+  // tela em poucos segundos, e no celular o nome dele aparecia cortado na
+  // borda. Quem pediu movimento reduzido fica com o globo parado.
   globe.controls().autoRotate = !prefersReducedMotion.matches;
-  globe.controls().autoRotateSpeed = 0.5;
+  globe.controls().autoRotateSpeed = VELOCIDADE_DO_BALANCO;
+  // Quem arrasta o globo assume o controle: ele fica onde a pessoa deixou.
+  globe.controls().addEventListener('start', () => {
+    centroDoBalanco = null;
+    clearTimeout(resumeRotateTimer);
+    globe.controls().autoRotate = false;
+  });
+  setInterval(balancarGlobo, 300);
   globe.controls().enableDamping = true;
   globe.controls().dampingFactor = 0.1;
 
@@ -467,13 +524,9 @@ async function initGlobe() {
     renderer.domElement.style.marginTop = 'calc(env(safe-area-inset-top, 0px) + clamp(1rem, 4vh, 2rem))';
   }
 
-  // Start looking at first available mission
-  const firstAvailable = MISSIONS.find(m => getNodeState(m) === 'available');
-  if (firstAvailable) {
-    globe.pointOfView({ lat: firstAvailable.lat, lng: firstAvailable.lng, altitude: 2.2 }, 0);
-  } else {
-    globe.pointOfView({ lat: -3.4653, lng: -62.2159, altitude: 2.2 }, 0);
-  }
+  ajustarQualidade(globe, { podeMedir: () => !document.hidden && !MiniGames.estaAberto() });
+
+  mirarNaMissaoDaVez();
 
   globe
     .arcsData(buildArcData())
@@ -490,6 +543,10 @@ async function initGlobe() {
     globe.width(window.innerWidth).height(window.innerHeight);
     if (particleCanvas && ctx) resizeCanvas();
   });
+
+  // Quem chamou só segue com o globo já na tela. O prazo é para a abertura
+  // não ficar presa se a textura demorar a ser lida.
+  if (comTextura) await Promise.race([pronto, delay(3000)]);
 }
 
 function getMissionMarkers() {
@@ -538,9 +595,41 @@ function flyToMission(mission) {
   clearTimeout(resumeRotateTimer);
   if (prefersReducedMotion.matches) return;
   resumeRotateTimer = setTimeout(() => {
+    centroDoBalanco = mission.lng;
     globe.controls().autoRotate = true;
-    globe.controls().autoRotateSpeed = 0.15;
+    globe.controls().autoRotateSpeed = VELOCIDADE_DO_BALANCO;
   }, 5000);
+}
+
+// A câmera abre virada para a missão que dá para jogar, e o balanço fica
+// preso nela.
+function mirarNaMissaoDaVez() {
+  if (!globe) return;
+  const daVez = MISSIONS.find((m) => getNodeState(m) === 'available');
+  if (daVez) {
+    globe.pointOfView({ lat: daVez.lat, lng: daVez.lng, altitude: 2.2 }, 0);
+    centroDoBalanco = daVez.lng;
+  } else {
+    // Com tudo concluído não há missão para manter à vista: o globo gira livre.
+    globe.pointOfView({ lat: -3.4653, lng: -62.2159, altitude: 2.2 }, 0);
+    centroDoBalanco = null;
+  }
+}
+
+// Longitude em torno da qual o globo balança; null deixa girar livre.
+let centroDoBalanco = null;
+const VELOCIDADE_DO_BALANCO = 0.2;
+const ABERTURA_DO_BALANCO = 12;
+
+// Quando a câmera se afasta do centro mais do que a abertura, o giro inverte.
+// Velocidade positiva leva a câmera para oeste, então o sinal acompanha o
+// lado para onde ela escapou.
+function balancarGlobo() {
+  if (!globe || centroDoBalanco === null) return;
+  const controles = globe.controls();
+  if (!controles.autoRotate) return;
+  const desvio = ((globe.pointOfView().lng - centroDoBalanco + 540) % 360) - 180;
+  if (Math.abs(desvio) > ABERTURA_DO_BALANCO) controles.autoRotateSpeed = Math.sign(desvio) * VELOCIDADE_DO_BALANCO;
 }
 
 // Árvores plantadas no globo (pontos verdes acumulados a cada missão)
@@ -573,6 +662,150 @@ function plantTree(nearLat, nearLng, count) {
   renderPlantedTreesOnGlobe();
 }
 
+// Lista de missões. O globo só mostra os marcadores da face visível, então
+// quem navega pelo teclado ou com leitor de tela não alcançava as missões do
+// outro lado. Aqui as oito ficam sempre à mão, cada uma com a sua situação.
+const SITUACAO_DA_MISSAO = { complete: 'Concluída', available: 'Disponível', locked: 'Bloqueada' };
+
+function openMissionsList() {
+  const lista = $('#missions-list');
+  if (!lista) return;
+  lista.replaceChildren(...MISSIONS.map((mission) => {
+    const situacao = getNodeState(mission);
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.className = `missions-list__item missions-list__item--${situacao}`;
+    botao.dataset.mission = String(mission.id);
+    // Bloqueada continua focável, para o leitor de tela dizer por que não abre.
+    if (situacao === 'locked') botao.setAttribute('aria-disabled', 'true');
+
+    const numero = document.createElement('span');
+    numero.className = 'missions-list__numero';
+    numero.textContent = String(mission.id);
+    const texto = document.createElement('span');
+    texto.className = 'missions-list__texto';
+    const titulo = document.createElement('strong');
+    titulo.textContent = mission.title;
+    const lugar = document.createElement('span');
+    lugar.textContent = mission.location;
+    texto.append(titulo, lugar);
+    const selo = document.createElement('span');
+    selo.className = 'missions-list__situacao';
+    selo.textContent = SITUACAO_DA_MISSAO[situacao];
+    botao.append(numero, texto, selo);
+
+    botao.addEventListener('click', () => {
+      if (situacao === 'locked') {
+        showToast('Complete a missão anterior para desbloquear!', 'info');
+        return;
+      }
+      closeModal('modal-missions');
+      flyToMission(mission);
+      setTimeout(() => openMissionCard(mission), 250);
+    });
+    const li = document.createElement('li');
+    li.append(botao);
+    return li;
+  }));
+  openModal('modal-missions');
+}
+
+// Ecoverse Impact. O painel e as cenas ficam num pacote à parte, baixado
+// só quando alguém abre o painel ou conclui uma missão.
+const carregarImpacto = () => import('./modules/impacto/painel.js');
+
+async function openBiomes() {
+  const lista = $('#biomes-list');
+  if (!lista) return;
+  const { preencherPainel } = await carregarImpacto();
+  preencherPainel(lista, state, {
+    aoIrParaMissao: (mission) => {
+      closeModal('modal-biomes');
+      flyToMission(mission);
+      setTimeout(() => openMissionCard(mission), 250);
+    },
+    aoAbrirQuizzes: () => {
+      closeModal('modal-biomes');
+      QuizODS.open();
+    }
+  });
+  openModal('modal-biomes');
+}
+
+$('#btn-impact')?.addEventListener('click', () => openBiomes());
+
+// "Minha jornada": lê o progresso que já existe e mostra título, trilhas e
+// o que cada missão ensinou. Os botões levam para onde falta fazer algo.
+async function openJourney() {
+  const corpo = $('#journey-body');
+  if (!corpo) return;
+  const { preencherJornada } = await import('./modules/jornada/painel.js');
+  const destinos = {
+    missoes: () => openMissionsList(),
+    quizzes: () => QuizODS.open(),
+    ecolab: () => openEcoLab(),
+    estudar: () => $('#btn-pomodoro')?.click()
+  };
+  preencherJornada(corpo, state, {
+    aoIr: (onde) => {
+      closeModal('modal-journey');
+      setTimeout(() => destinos[onde]?.(), 220);
+    }
+  });
+  openModal('modal-journey');
+}
+
+// EcoSquad: protótipo, desligado por padrão. Sem a chave, o item do menu
+// continua escondido e o pacote do protótipo nem é baixado.
+if (squadLigado()) $('#menu-squad')?.removeAttribute('hidden');
+
+async function openSquad() {
+  const corpo = $('#squad-corpo');
+  if (!corpo || !squadLigado()) return;
+  const { abrirPainel } = await import('./modules/squad/painel.js');
+  abrirPainel(corpo, { estado: state });
+  openModal('modal-squad');
+}
+
+// EcoLab. O painel, o catálogo e os experimentos ficam em pacotes à parte,
+// baixados só quando alguém abre o laboratório.
+async function openEcoLab() {
+  const lista = $('#ecolab-list');
+  if (!lista) return;
+  const { preencherPainel } = await import('./modules/ecolab/painel.js');
+  preencherPainel(lista, state.ecolab, { aoAbrir: abrirExperimento });
+  openModal('modal-ecolab');
+}
+
+// O experimento abre pelo mesmo shell dos minigames. Não cobra energia nem
+// paga moedas: no fim, só as estrelas são guardadas, e o painel reabre.
+function abrirExperimento(experimento) {
+  if (MiniGames.estaAberto()) return;
+  closeModal('modal-ecolab');
+  MiniGames.open(`ecolab_${experimento.id}`, async (success, _perfect, { pontos }) => {
+    if (success) {
+      const { registrarEstrelas } = await import('./modules/ecolab/progresso.js');
+      // Só o save local: a nuvem não guarda o EcoLab.
+      if (registrarEstrelas(state.ecolab, experimento.id, pontos)) saveState();
+    }
+    openEcoLab();
+  });
+}
+
+// Retrato do progresso na última conferência. Quando um quiz faz um bioma
+// mudar de etapa, o jogador fica sabendo na hora.
+let retratoDosBiomas = null;
+
+function conferirBiomas({ avisar = true } = {}) {
+  const agora = retratoDoProgresso(state);
+  if (avisar && retratoDosBiomas) {
+    for (const { missao, para } of biomasQueAvancaram(retratoDosBiomas, agora)) {
+      showToast(`🌿 ${missao.location}: ${ETAPAS[para].nome.toLowerCase()}. Veja em Biomas.`, 'success');
+    }
+  }
+  retratoDosBiomas = agora;
+}
+
 // Card da missão (modal que abre ao clicar num marcador)
 function openMissionCard(mission) {
   state.currentMission = mission;
@@ -591,7 +824,7 @@ function openMissionCard(mission) {
   } else {
     missionCost.textContent = `-${mission.costEnergy} energia`;
     missionReward.textContent = `+${mission.rewardCoins} moedas`;
-    missionImpact.textContent = `−${mission.impactCO2} kg CO₂`;
+    missionImpact.textContent = `+${pontosDeImpacto(mission.impactCO2)} de impacto`;
   }
 
   if (missionPhoto && mission.photo) {
@@ -608,6 +841,8 @@ function openMissionCard(mission) {
   }
 
   const podeIniciar = isPractice || state.energy >= mission.costEnergy;
+  // Adianta o download do jogo enquanto a pessoa lê o card.
+  if (podeIniciar && mission.minigame) MiniGames.precarregar(mission.minigame);
   btnStartMission.disabled = !podeIniciar;
   btnStartMission.textContent = isReplay
     ? 'Jogar novamente'
@@ -618,7 +853,8 @@ function openMissionCard(mission) {
 // Botão "Iniciar missão" / "Jogar novamente"
 if (btnStartMission) {
   btnStartMission.addEventListener('click', () => {
-    if (!state.currentMission) return;
+    // Clique duplo: a primeira partida já abriu, e a energia não é cobrada de novo.
+    if (!state.currentMission || MiniGames.estaAberto()) return;
     const m = state.currentMission;
     const isReplay = state.completed.includes(m.id);
     const isPractice = isReplay || DEV_FREE;
@@ -631,10 +867,19 @@ if (btnStartMission) {
     if (willCharge) state.energy -= m.costEnergy;
     updateHUD();
     closeModal('modal-mission');
+    // O cartão de recompensa é baixado durante a partida, para aparecer na
+    // hora em que a missão for concluída.
+    if (!isPractice) carregarImpacto().catch(() => {});
 
     if (m.minigame) {
       MiniGames.open(m.minigame, (success, perfect) => {
-        if (isPractice) {
+        // A missão pode ter sido concluída enquanto a partida rolava, em outra
+        // aba ou em outro aparelho. Aí esta partida vale como revisita e a
+        // recompensa não é paga de novo. A energia segue a do save que chegou,
+        // sem devolução: devolver aqui deixaria abrir várias abas para ganhar
+        // energia.
+        const concluidaNoCaminho = willCharge && state.completed.includes(m.id);
+        if (isPractice || concluidaNoCaminho) {
           // Treino (replay ou dev mode): nada de moeda, impacto ou missão nova.
           if (success) {
             // Desempenho perfeito é a única coisa que conta na revisita, porque
@@ -674,70 +919,66 @@ function creditaPartidaPerfeita() {
 }
 
 function completeMission(mission, perfect) {
+  // Uma missão só paga uma vez, não importa por onde a chamada chegue.
+  if (state.completed.includes(mission.id)) return;
+  const antes = retratoDoProgresso(state);
   state.coins += mission.rewardCoins;
   state.impact += mission.impactCO2;
   state.completed.push(mission.id);
   if (perfect) state.perfectMinigames++;
+  const treeCount = perfect ? 3 : 2;
+  plantTree(mission.lat, mission.lng, treeCount);
   persist(); updateHUD(); celebrate();
 
-  // Show completion photo modal
-  showCompletionPhoto(mission);
-
-  // Plant trees near the mission location
-  const treeCount = perfect ? 3 : 2;
-  setTimeout(() => {
-    plantTree(mission.lat, mission.lng, treeCount);
-    showToast(`🌳 +${treeCount} árvores plantadas em ${mission.location}!`, 'success');
-  }, 3500);
-
-  showToast(`Missão "${mission.title}" completa!`, 'success');
-  setTimeout(() => showToast(`+${mission.rewardCoins} moedas  •  −${mission.impactCO2} kg CO₂`, 'reward'), 700);
-
-  if (state.completed.length === MISSIONS.length) {
-    setTimeout(() => showToast('Você combateu resíduos em 8 biomas. Parabéns!', 'success'), 4500);
-  }
-
   refreshGlobeMarkers();
-  const next = MISSIONS.find(m => getNodeState(m) === 'available');
-  if (next) setTimeout(() => flyToMission(next), 5000);
   checkAchievements();
+  showMissionReward(mission, antes, treeCount);
 }
 
-// Overlay com a foto do bioma após missão completa
-function showCompletionPhoto(mission) {
-  if (!mission.photo) return;
-  const overlay = document.createElement('div');
-  overlay.className = 'completion-overlay';
-  overlay.innerHTML = `
-    <div class="completion-card">
-      <div class="completion-img-wrap">
-        <img src="${mission.photo}" alt="${escapeHtml(mission.photoAlt || mission.location)}" class="completion-img"${mission.photoPosition ? ` style="object-position: ${mission.photoPosition}"` : ''}/>
-        <div class="completion-badge">Missão completa</div>
-        ${mission.photoCredit ? `<p class="photo-credit">${photoCreditHtml(mission.photoCredit, { links: false })}</p>` : ''}
-      </div>
-      <div class="completion-info">
-        <h3>🌍 ${mission.title}</h3>
-        <p class="completion-loc">📍 ${mission.location}</p>
-        <p class="completion-impact">−${mission.impactCO2} kg CO₂ evitados</p>
-      </div>
-    </div>
-  `;
-  document.body.appendChild(overlay);
-  requestAnimationFrame(() => overlay.classList.add('active'));
-  setTimeout(() => {
-    overlay.classList.remove('active');
-    setTimeout(() => overlay.remove(), 600);
-  }, 4000);
-  overlay.addEventListener('click', () => {
-    overlay.classList.remove('active');
-    setTimeout(() => overlay.remove(), 600);
-  });
+// Cartão de missão concluída: o que foi ganho, o que mudou no bioma e o
+// próximo passo. Quando ele fecha, o globo vai até a próxima missão.
+async function showMissionReward(mission, antes, treeCount) {
+  const depois = retratoDoProgresso(state);
+  const avancos = biomasQueAvancaram(antes, depois);
+  // O aviso por toast é para o que muda fora deste cartão.
+  conferirBiomas({ avisar: false });
+  // Marca de que a recompensa está a caminho ou na tela, enquanto o pacote
+  // do cartão ainda baixa.
+  document.documentElement.dataset.recompensa = 'aberta';
+  const seguir = () => {
+    delete document.documentElement.dataset.recompensa;
+    const next = MISSIONS.find(m => getNodeState(m) === 'available');
+    if (next) flyToMission(next);
+  };
+  try {
+    const { mostrarRecompensa } = await carregarImpacto();
+    mostrarRecompensa({
+      missao: mission,
+      estadoAntes: antes,
+      estadoDepois: depois,
+      ganhos: [
+        `+${mission.rewardCoins} moedas`,
+        `+${pontosDeImpacto(mission.impactCO2)} de impacto`,
+        `+${treeCount} árvores no globo`
+      ],
+      emEquilibrio: avancos.filter((b) => b.para === 3).length,
+      aoFechar: seguir
+    });
+  } catch (erro) {
+    // Sem rede para baixar o cartão, a recompensa já foi creditada: o aviso
+    // curto garante que o jogador saiba disso.
+    console.error('[impacto] cartão de recompensa não abriu', erro);
+    showToast(`Missão "${mission.title}" concluída! +${mission.rewardCoins} moedas`, 'success');
+    seguir();
+  }
 }
 
 function addReward(energy, coins) {
   state.energy += energy;
   state.coins += coins;
   persist(); updateHUD();
+  // Moeda de quiz também pode fechar uma conquista.
+  checkAchievements();
 }
 
 // Centraliza saveState + sync na nuvem. Antes vários caminhos chamavam
@@ -837,21 +1078,61 @@ function showTip() {
   tipEl.style.animation = 'tipFade 2.5s ease-in-out'; tipIndex++;
 }
 
-async function loadAssets() {
+// Abertura. As imagens, o código do globo e a conferência da conta andam ao
+// mesmo tempo, e a tela de carregamento só sai com o globo já desenhado.
+// Antes ela saía quando as imagens chegavam, e em rede lenta a pessoa ficava
+// alguns segundos olhando o fundo vazio.
+async function abrir() {
   showTip(); tipInterval = setInterval(showTip, 2500);
-  let loaded = 0; const total = ASSET_LIST.length;
-  const tick = () => { loaded++; setProgress(Math.round((loaded / total) * 100)); };
+
+  // O anel conta o que de fato falta: cada imagem, o código do globo, a
+  // conta conferida e o globo montado.
+  const total = ASSET_LIST.length + 3;
+  let feitos = 0;
+  let texturaChegou = true;
+  const passo = () => { feitos++; setProgress(Math.min(99, Math.round((feitos / total) * 100))); };
+
   // Pré-carga via Image(): entra no cache HTTP normal e os <img> reusam sem
   // refetch. Entradas que vêm como objeto trazem o modo de CORS junto, para
   // a chave de cache bater com a de quem vai consumir o arquivo depois.
-  const promises = ASSET_LIST.map((item) => new Promise((resolve) => {
+  const imagens = Promise.all(ASSET_LIST.map((item) => new Promise((resolve) => {
     const { url, crossOrigin } = typeof item === 'string' ? { url: item } : item;
     const img = new Image();
     if (crossOrigin) img.crossOrigin = crossOrigin;
-    img.onload = img.onerror = () => { tick(); resolve(); };
+    img.onload = () => { passo(); resolve(); };
+    img.onerror = () => {
+      if (url === GLOBE_TEXTURE) texturaChegou = false;
+      passo(); resolve();
+    };
     img.src = url;
-  }));
-  await Promise.all(promises);
+  })));
+  globePromise.then(passo, () => {});
+
+  prepararJogo();
+  const conta = conferirConta().then(passo);
+
+  await imagens;
+  let globoNoAr = true;
+  try {
+    await initGlobe({ comTextura: texturaChegou });
+  } catch (erro) {
+    // Sem WebGL, ou com o código do globo barrado pela rede, o jogo abre
+    // assim mesmo: a lista de missões do menu alcança as oito.
+    globoNoAr = false;
+    console.warn('[main] o globo não abriu:', erro);
+  }
+  passo();
+  await conta;
+  // A conta pode ter trazido progresso depois de o globo montar: os
+  // marcadores e a câmera acompanham, para abrir na missão certa.
+  refreshGlobeMarkers();
+  mirarNaMissaoDaVez();
+  syncHUDImmediate();
+
+  // Dois quadros garantem o globo desenhado antes de a cortina subir. O
+  // prazo cobre a aba em segundo plano, onde os quadros não vêm.
+  await Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), delay(600)]);
+
   clearInterval(tipInterval);
   setProgress(100);
   if (tipEl) {
@@ -860,16 +1141,16 @@ async function loadAssets() {
     completeEl.className = 'loading-complete-text'; completeEl.textContent = 'Pronto';
     tipEl.parentElement.appendChild(completeEl);
   }
-  await delay(1200);
+  await delay(350);
   if (loadScreen) loadScreen.classList.add('fade-out');
   if (gameContainer) gameContainer.classList.add('visible');
-  await delay(900);
+  await delay(500);
   if (loadScreen) loadScreen.style.display = 'none';
-  await startGame();
+  if (!globoNoAr) showToast('O globo não abriu neste aparelho. As missões estão no menu, em Missões.', 'info');
 }
 
 // Roda o merge nuvem ↔ local. Centraliza a lógica usada em três momentos:
-// 1) boot (startGame, quando o user está logado)
+// 1) boot (conferirConta, quando o user está logado)
 // 2) aba voltando ao foco (visibilitychange)
 // 3) push em tempo real do Supabase Realtime
 //
@@ -936,7 +1217,17 @@ function refreshProgressView() {
   saveState();
   syncHUDImmediate();
   refreshGlobeMarkers();
+  // O progresso que chegou de fora pode ter fechado uma conquista.
+  checkAchievements();
+  // O que veio de outro aparelho não é novidade deste: sem aviso de bioma.
+  conferirBiomas({ avisar: false });
 }
+
+// Outra aba deste navegador gravou o save: junta em vez de sobrescrever.
+window.addEventListener('storage', (e) => {
+  if (e.key !== GAME_CONFIG.storageKey || !e.newValue) return;
+  if (applySaveFromOtherTab(e.newValue)) refreshProgressView();
+});
 
 // Deixa o navegador como numa primeira visita e sem dono, para a próxima
 // pessoa que usar o aparelho. Só é chamado depois de sair da conta com o
@@ -953,18 +1244,24 @@ function resetLocalGame() {
 // boot (uma via listener, outra via .then): idempotente, mas desperdício.
 let bootSyncReady = false;
 
-async function startGame() {
+// O que não depende de rede: o save deste navegador e os sistemas do jogo.
+function prepararJogo() {
   loadState();
   AchievementSystem.init(state.achievements);
-  QuizODS.init({ onChange: persist });
+  QuizODS.init({ onChange: () => { persist(); conferirBiomas(); } });
+  conferirBiomas({ avisar: false });
   Pomodoro.init();
   syncHUDImmediate();
   resizeCanvas();
+  // Save antigo pode ter progresso que já vale uma conquista ainda não dada.
+  checkAchievements();
+}
 
-  // Boot bloqueante: aguarda Auth + reconciliação ANTES de mostrar o globo
-  // com dados desatualizados. Timeout de 4s garante que rede ruim não
-  // congela o boot: se cair o timeout, o app sobe com state local e o
-  // sync continua em background (visibilitychange + Realtime cobrem depois).
+// Confere a conta e junta o progresso da nuvem antes de o jogo aparecer, para
+// o globo não abrir com dado antigo. O prazo de 4 s garante que rede ruim
+// não segura a abertura: se ele vencer, o jogo sobe com o save local e a
+// conferência continua por trás (a volta do foco e o tempo real cobrem depois).
+function conferirConta() {
   const authBoot = Auth.init()
     .then(async (user) => {
       if (!user) return;
@@ -976,13 +1273,11 @@ async function startGame() {
     .catch((err) => console.warn('[main] boot auth falhou:', err))
     .finally(() => { bootSyncReady = true; });
 
-  const timeout = new Promise((r) => setTimeout(r, 4000));
-  await Promise.race([authBoot, timeout]);
-  // Se o timeout venceu, libera o gate mesmo assim, listener subsequente
-  // pode tratar o auth quando finalmente resolver.
-  bootSyncReady = true;
-
-  await initGlobe();
+  return Promise.race([authBoot, delay(4000)]).then(() => {
+    // Se o prazo venceu, libera o portão mesmo assim: o listener de conta
+    // trata o resultado quando ele chegar.
+    bootSyncReady = true;
+  });
 }
 
 // Handler de push do Realtime. Aplica direto via applyCloudState e
@@ -998,6 +1293,7 @@ function handleRealtimeProgress(cloudState) {
   saveState();
   updateHUD();
   refreshGlobeMarkers();
+  checkAchievements();
   showToast('Progresso atualizado em outro dispositivo', 'reward');
 }
 
@@ -1037,4 +1333,20 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   });
 }
 
-loadAssets();
+const aberto = abrir();
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  Promise.all([navigator.serviceWorker.ready, aberto]).then(([registro]) => {
+    // Na primeira visita, o que a abertura baixou não passou pelo service
+    // worker, que ainda não existia. A lista vai para ele guardar, senão o
+    // site abriria sem internet com os ícones quebrados e sem o globo.
+    const baixados = performance.getEntriesByType('resource')
+      .map((recurso) => new URL(recurso.name))
+      .filter((url) => url.origin === location.origin)
+      .map((url) => url.pathname);
+    registro.active?.postMessage({ tipo: 'guardar', arquivos: [...new Set(baixados)] });
+    // Com o globo já na tela, os jogos descem em segundo plano e também
+    // ficam guardados.
+    setTimeout(() => MiniGames.aquecer(), 8000);
+  });
+}

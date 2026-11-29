@@ -1,34 +1,137 @@
 /* Missão 6: Pantanal (pedro_borges/modulo6.js). Classes com prefixo .m6- */
 
-.m6-wrap {
-  position: relative; width: 100%; display: flex;
-  flex-direction: column; align-items: center;
-  background: #0d2b1a; border-radius: 12px;
-  overflow: hidden; user-select: none; font-family: sans-serif;
+.m6-jogo {
+  background: #1d2f2c;
+  user-select: none;
+  -webkit-user-select: none;
 }
-.m6-hud {
-  display: flex; align-items: center; gap: 0.5rem;
-  width: 100%; padding: 0.3rem 0.7rem; box-sizing: border-box;
-  background: rgba(0,0,0,0.75); color: #d4f5d4; font-size: 0.78rem;
-  flex-wrap: wrap;
+
+/* As medidas do painel (cqh, cqw, cqmin) são relativas à área do jogo. */
+.m6-area {
+  container-type: size;
 }
-.m6-hud strong { color: #6ee78e; }
-.m6-hud-sep { margin-left: auto; }
-.m6-tip {
-  width: 100%; padding: 0.15rem 0.7rem; box-sizing: border-box;
-  background: rgba(0,0,0,0.50); color: #86efac;
-  font-size: 0.66rem; text-align: center; margin: 0;
+
+/* Os botões de toque ficam numa camada do tamanho do canvas, fora do
+   retângulo do trecho: dos lados com o aparelho deitado, embaixo de pé. */
+.m6-controles {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
-#m6-canvas { display: block; max-width: 100%; touch-action: none; }
-.m6-ctrl {
-  display: flex; gap: 8px; padding: 6px 0; width: 100%;
-  justify-content: center; background: rgba(0,0,0,0.6);
+
+.m6-controles[hidden] {
+  display: none;
 }
-.m6-btn {
-  width: 52px; height: 44px; border: 2px solid rgba(110,231,142,0.5);
-  border-radius: 8px; background: rgba(110,231,142,0.12);
-  color: #6ee78e; font-size: 1.3rem; cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
+
+.m6-botao {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 2px solid rgba(255, 244, 214, 0.55);
+  border-radius: 14px;
+  background: rgba(12, 28, 22, 0.62);
+  color: #fff4d6;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
-.m6-btn:active { background: rgba(110,231,142,0.3); }
+
+.m6-botao svg {
+  width: 60%;
+  height: 60%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.m6-botao--pulo {
+  border-radius: 50%;
+}
+
+/* Apertado: muda o fundo e o tamanho, não só a cor. */
+.m6-botao--ativo {
+  background: rgba(255, 244, 214, 0.3);
+  transform: scale(0.94);
+}
+
+.m6-botao:focus-visible {
+  outline: 3px solid var(--c-yellow);
+  outline-offset: 2px;
+}
+
+/* Passagem entre trechos e recomeço: cobre a área, e nada do jogo responde. */
+.m6-painel {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: rgba(8, 18, 14, 0.7);
+}
+
+.m6-painel[hidden] {
+  display: none;
+}
+
+.m6-painel__cartao {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(6px, 2cqh, 14px);
+  width: min(100%, 34rem);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: clamp(10px, 3cqh, 24px) clamp(14px, 4cqw, 28px);
+  border: 1px solid rgba(246, 200, 138, 0.45);
+  border-radius: var(--radius-md);
+  background: #15281f;
+  text-align: center;
+}
+
+.m6-painel__titulo {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(1rem, 4cqmin, 1.35rem);
+  color: #f6c88a;
+}
+
+.m6-painel__texto,
+.m6-painel__dica {
+  margin: 0;
+  font-size: clamp(0.9rem, 3.4cqmin, 1.1rem);
+  line-height: 1.35;
+  color: #e6f2ea;
+}
+
+.m6-painel__dica {
+  color: #b8f5c8;
+}
+
+.m6-painel__trilho {
+  width: 60%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.m6-painel__barra {
+  width: 100%;
+  height: 100%;
+  background: #f6c88a;
+  transform-origin: left center;
+}
+
+.m6-continuar {
+  flex: none;
+}

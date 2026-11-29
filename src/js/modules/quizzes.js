@@ -175,7 +175,6 @@ function createOdsCard(ods, cardState) {
     // Também abre pelo teclado: o Tab chega no cartão e Enter ou espaço inicia.
     card.tabIndex = 0;
     card.setAttribute('role', 'button');
-    card.setAttribute('aria-label', `ODS ${ods.id}, ${ods.title}: ${cardState === 'completed' ? 'jogar novamente' : 'jogar'}`);
     card.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       e.preventDefault();
@@ -371,7 +370,7 @@ function startQuiz(ods) {
 
     // Anti-farming: só credita moedas quando o quiz é uma novidade ou um
     // upgrade real. Refazer um quiz com a mesma ou pior pontuação não dá
-    // recompensa de novo: evita inflar o ranking da turma artificialmente.
+    // recompensa de novo: evita inflar o ranking artificialmente.
     if (!state.quizzes) state.quizzes = {};
     const prev = state.quizzes[ods.id];
     const isFirstWin = passed && !prev;

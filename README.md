@@ -31,14 +31,17 @@ npm run preview     # serve dist/ localmente
 ## O que tem dentro
 
 - **Globo 3D interativo** com 8 missões em locais reais (Amazônia, Bacia do Congo, Mata Atlântica, Bornéu, Madagascar, Pantanal, Grande Barreira de Coral, Cordilheira dos Andes).
-- **Minigames temáticos** focados em problemas reais de resíduos por bioma (plástico no rio, resíduos eletrônicos, microplástico, pesca-fantasma, etc.).
+- **Minigames temáticos** focados em problemas reais de resíduos por bioma (plástico no rio, resíduos eletrônicos, microplástico, pesca-fantasma, etc.). Todos abrem pelo mesmo caminho: carregam por inteiro antes de liberar o "Jogar", têm pausa, ocupam a tela inteira no celular e terminam numa tela que explica o problema e a saída.
+- **Biomas**: cada um dos oito lugares tem uma ilustração que muda conforme o jogador avança. A missão tira os resíduos, o quiz do ODS ligado a ela traz a cor de volta e, com as oito missões concluídas, os animais retornam. É um retrato do progresso no jogo, não uma medição do lugar.
+- **Minha jornada**: um retrato do que o jogador já fez e já aprendeu, com título, seis trilhas (separar certo, rios e mar, florestas e animais, consumo, ODS e foco) e a lição de cada missão concluída. Sai inteiro do progresso que o jogo já guarda: não cria moeda nem nível.
+- **EcoLab**: nove experimentos de separar, pôr em ordem e escolher, sobre separação, reciclagem, reutilização, resíduos eletrônicos, oceanos, consumo, descarte, economia circular e biodiversidade. Não gasta energia nem dá moedas: vale estrelas.
 - **Pomodoro** integrado: sessões de 25/5/15 minutos geram energia, que libera as missões, e moedas.
 - **Quizzes ODS**: 17 quizzes baseados nos Objetivos de Desenvolvimento Sustentável da ONU, desbloqueados em três fases conforme você completa missões.
 - **16 conquistas** que ensinam conceitos de resíduos enquanto recompensam (15 visíveis e 1 secreta).
-- **Conta opcional com magic link** (sem senha). Quem cadastra sincroniza o progresso na nuvem e aparece no **ranking da turma** (abas Geral e Este mês).
+- **Conta opcional com magic link** (sem senha). Quem cadastra sincroniza o progresso na nuvem. No **ranking geral** (abas Geral e Este mês) só aparece quem declara ter 18 anos ou mais e pede para aparecer, com um apelido inventado; dá para sair a qualquer momento.
 - **Direitos da LGPD no menu**: consentimento no cadastro, exportação dos dados em JSON e exclusão da conta, que apaga na hora tudo o que está na nuvem.
 - **Contas separadas no mesmo aparelho**: ao sair com o progresso salvo na nuvem, o navegador volta ao começo para a próxima pessoa, e o progresso de uma conta não passa para outra.
-- **Teclado**: missões, quizzes e janelas funcionam com Tab, Enter e Esc. Entre os minigames, o 5 e o 6 também; os outros ainda dependem de mouse ou toque.
+- **Teclado e leitor de tela**: missões (pela lista do menu), quizzes, janelas, os oito minigames e o EcoLab funcionam pelo teclado. Cada jogo diz as teclas na abertura.
 
 ---
 
@@ -100,6 +103,7 @@ O leaderboard de turma, autenticação por magic link e a sincronização de pro
 Tudo em [`docs/`](./docs/), com um índice explicando para quem serve cada peça.
 
 - [`docs/arquitetura.md`](./docs/arquitetura.md): fluxo de dados e decisões de design.
+- [`docs/ecosquad-proposta.md`](./docs/ecosquad-proposta.md): proposta de cooperação por turma (EcoSquad) e o roteiro de uma aula de 50 minutos. O protótipo fica desligado e só aparece com `?squad=1` no endereço.
 - [`docs/contribuindo.md`](./docs/contribuindo.md): setup, branches, commits.
 - **Transferência do projeto** e **Bateria de testes**, em `.docx`, para a entrega institucional.
 - [`SECURITY.md`](./SECURITY.md): como relatar uma falha de segurança.

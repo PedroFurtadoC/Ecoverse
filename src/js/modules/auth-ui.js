@@ -185,7 +185,7 @@ export async function editNickname() {
   if (!user) return;
   const current = Auth.getProfile()?.display_name ?? '';
   const next = window.prompt(
-    'Como você prefere aparecer no ranking?\n\nMáximo 60 caracteres. Em branco, mantém o atual.',
+    'Escolha um apelido inventado. Não use seu nome de verdade nem dado pessoal.\n\nMáximo 60 caracteres. Em branco, mantém o atual.',
     current
   );
   if (next === null) return; // cancelou
@@ -198,6 +198,7 @@ export async function editNickname() {
     // Atualiza o nome no card do menu sem esperar o próximo render.
     const nameEl = document.getElementById('menu-user-name');
     if (nameEl) nameEl.textContent = cleaned;
+    if ($('#modal-leaderboard.active')) renderLeaderboard();
   } catch (err) {
     deps.showToast('Não consegui salvar agora. Tente daqui a pouco.', 'info');
     console.warn('[auth-ui] update display name falhou:', err);
@@ -289,31 +290,136 @@ export async function openLeaderboard() {
   renderLeaderboard();
 }
 
+function no(tag, classe, texto) {
+  const el = document.createElement(tag);
+  if (classe) el.className = classe;
+  if (texto !== undefined) el.textContent = texto;
+  return el;
+}
+
+function caixaDeConfirmacao(id, texto) {
+  const linha = no('div', 'auth-check');
+  const caixa = no('input');
+  caixa.type = 'checkbox';
+  caixa.id = id;
+  caixa.required = true;
+  const rotulo = no('label', '', texto);
+  rotulo.htmlFor = id;
+  linha.append(caixa, rotulo);
+  return { linha, caixa };
+}
+
+// A parte de baixo do ranking: quem pode aparecer e como entra ou sai.
+// O ranking geral é só de quem declara ter 18 anos ou mais e pede para
+// aparecer, com um apelido que não identifica a pessoa.
+async function renderAdesao() {
+  const area = $('#lb-adesao');
+  if (!area) return;
+  const user = Auth.getUser();
+  if (!user) {
+    area.replaceChildren(no('p', 'lb-adesao__texto',
+      'O ranking geral é para quem tem 18 anos ou mais, tem conta e pede para aparecer. Dá para jogar tudo sem ele.'));
+    return;
+  }
+
+  let dentro;
+  try {
+    dentro = await Sync.estouNoRanking();
+  } catch (err) {
+    area.replaceChildren(no('p', 'lb-adesao__texto', 'Não consegui ver se você está no ranking. Tente daqui a pouco.'));
+    console.warn('[auth-ui] situação no ranking falhou:', err);
+    return;
+  }
+  const apelido = Auth.getProfile()?.display_name || 'Sem nome';
+
+  if (dentro) {
+    const texto = no('p', 'lb-adesao__texto');
+    texto.append('Você aparece no ranking como ', no('strong', '', apelido), '.');
+    const sair = no('button', 'lb-adesao__sair', 'Sair do ranking');
+    sair.type = 'button';
+    sair.id = 'lb-sair';
+    sair.addEventListener('click', async () => {
+      sair.disabled = true;
+      try {
+        await Sync.sairDoRanking();
+        deps.showToast('Você saiu do ranking. Seu progresso continua igual.', 'info');
+      } catch (err) {
+        deps.showToast('Não consegui tirar você do ranking agora. Tente daqui a pouco.', 'info');
+        console.warn('[auth-ui] sair do ranking falhou:', err);
+      }
+      renderLeaderboard();
+    });
+    area.replaceChildren(texto, sair);
+    return;
+  }
+
+  const titulo = no('p', 'lb-adesao__titulo', 'Você não aparece no ranking.');
+  const aviso = no('p', 'lb-adesao__texto');
+  const trocar = no('button', 'auth-link', 'Trocar apelido');
+  trocar.type = 'button';
+  trocar.addEventListener('click', () => editNickname());
+  aviso.append('Só entra quem tem 18 anos ou mais e pede. Você apareceria como ', no('strong', '', apelido), '. ', trocar);
+
+  const form = no('form', 'lb-adesao__form');
+  form.id = 'lb-form';
+  const idade = caixaDeConfirmacao('lb-maior-de-idade', 'Tenho 18 anos ou mais.');
+  const nome = caixaDeConfirmacao('lb-apelido-inventado', 'Meu apelido é inventado: não é meu nome nem traz dado pessoal.');
+  const entrar = no('button', 'auth-submit', 'Aparecer no ranking');
+  entrar.type = 'submit';
+  entrar.id = 'lb-entrar';
+  form.append(idade.linha, nome.linha, entrar);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!idade.caixa.checked || !nome.caixa.checked) return;
+    entrar.disabled = true;
+    try {
+      await Sync.entrarNoRanking({ maiorDeIdade: true, apelidoInventado: true });
+      deps.showToast('Pronto: você está no ranking geral.', 'reward');
+    } catch (err) {
+      deps.showToast('Não consegui pôr você no ranking agora. Tente daqui a pouco.', 'info');
+      console.warn('[auth-ui] entrar no ranking falhou:', err);
+    }
+    renderLeaderboard();
+  });
+  area.replaceChildren(titulo, aviso, form);
+}
+
 async function renderLeaderboard() {
   const body = $('#lb-body');
   if (!body) return;
   body.innerHTML = '<p class="lb-msg">Carregando ranking…</p>';
+  $('#lb-adesao')?.replaceChildren();
 
   try {
+    // Banco ainda no formato antigo, em que toda conta aparecia: não mostra.
+    if (!(await Sync.rankingPorAdesao())) {
+      body.innerHTML = '<p class="lb-msg">O ranking geral está sendo atualizado e volta em breve.</p>';
+      return;
+    }
+    renderAdesao();
     const rows = await Sync.getLeaderboard({ period: currentLbPeriod, limit: 50 });
 
     if (!rows.length) {
       body.innerHTML = currentLbPeriod === 'month'
-        ? '<p class="lb-msg">Ninguém ativo no mês ainda. Seja o primeiro!</p>'
-        : '<p class="lb-msg">O ranking abre quando o primeiro jogador da turma criar conta.</p>';
+        ? '<p class="lb-msg">Ninguém do ranking jogou este mês ainda.</p>'
+        : '<p class="lb-msg">Ninguém pediu para aparecer no ranking ainda.</p>';
       return;
     }
 
     const me = Auth.getUser()?.id;
+    // O banco marca a linha de quem está logado (campo eu). A função antiga
+    // do ranking mandava o id de cada conta, e os dois formatos são aceitos.
+    const souEu = (r) => r.eu === true || (me !== undefined && r.user_id === me);
+    const numero = (valor) => Number(valor) || 0;
     body.innerHTML = `
       <ol class="lb-list">
         ${rows.map((r, i) => `
-          <li class="lb-row${r.user_id === me ? ' lb-row--me' : ''}">
+          <li class="lb-row${souEu(r) ? ' lb-row--me' : ''}">
             <span class="lb-rank">${i + 1}</span>
             <span class="lb-name">${escapeHtml(r.display_name || 'Sem nome')}</span>
-            <span class="lb-stat" title="Moedas">🪙 ${r.coins ?? 0}</span>
-            <span class="lb-stat" title="Missões">🌍 ${r.missions_count ?? 0}</span>
-            <span class="lb-stat" title="Pomodoros">🍅 ${r.pomodoros_completed ?? 0}</span>
+            <span class="lb-stat" title="Moedas"><span aria-hidden="true">🪙</span> ${numero(r.coins)}<span class="sr-only"> moedas</span></span>
+            <span class="lb-stat" title="Missões"><span aria-hidden="true">🌍</span> ${numero(r.missions_count)}<span class="sr-only"> missões</span></span>
+            <span class="lb-stat" title="Pomodoros"><span aria-hidden="true">🍅</span> ${numero(r.pomodoros_completed)}<span class="sr-only"> sessões de foco</span></span>
           </li>
         `).join('')}
       </ol>

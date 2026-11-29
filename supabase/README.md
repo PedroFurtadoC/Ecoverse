@@ -219,3 +219,20 @@ Usar um subdomínio em vez do apex é escolha deliberada: isola a reputação de
 6. Preencha o remetente com o endereço do subdomínio verificado.
 
 Depois de qualquer alteração no arquivo [`email-magic-link.html`](./email-magic-link.html), o conteúdo precisa ser colado de novo nos dois templates do painel, conforme a seção 8. O Supabase guarda uma cópia do HTML, não lê o arquivo do repositório.
+
+## 11. Migrações propostas, ainda não aplicadas
+
+A pasta [`migracoes/`](./migracoes/) guarda mudanças de banco escritas e testadas num Postgres local, mas que ainda **não rodaram em produção**. Cada arquivo explica no cabeçalho o que muda, por quê e como desfazer. Aplicar é decisão de quem responde pelo projeto: cole o arquivo no SQL Editor, na ordem dos números.
+
+| Arquivo | O que faz |
+|---|---|
+| `01-perfis-so-do-dono.sql` | O perfil de cada conta passa a ser lido só por ela. Hoje qualquer visitante lista todos os apelidos. |
+| `02-ranking-sem-id.sql` | O ranking deixa de devolver o id das contas e passa a marcar a linha de quem está logado. |
+| `03-limites-do-progresso.sql` | O banco recusa progresso impossível (moedas acima do teto, missão que não existe, conquista inventada). Traz uma consulta de conferência para rodar antes. |
+| `04-ranking-so-de-quem-pediu.sql` | O ranking geral passa a mostrar só quem declara ter 18 anos ou mais e pede para aparecer. Ao aplicar, o ranking fica vazio até alguém aderir. Conta de aluno de turma nunca entra. |
+
+O site funciona com o banco de antes e com o de depois da 01, da 02 e da 03, então elas podem entrar em qualquer momento em relação ao deploy do código.
+
+A 04 é diferente: o site novo não mostra mais a lista antiga, em que toda conta aparecia. Enquanto ela não for aplicada, o ranking geral avisa que "está sendo atualizado e volta em breve". **Aplique a 04 junto com a publicação do site novo.**
+
+A subpasta [`migracoes/ecosquad/`](./migracoes/ecosquad/) é de outra natureza: traz o banco de uma proposta (turmas, cartão do aluno e metas coletivas) que ainda depende de decisão sobre contas de professor e dados de menores. O desenho está em [`docs/ecosquad-proposta.md`](../docs/ecosquad-proposta.md). Não aplique junto com as quatro acima.

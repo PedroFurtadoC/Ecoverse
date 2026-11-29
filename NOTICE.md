@@ -19,13 +19,13 @@ O Ecoverse é o trabalho final da disciplina de Sustentabilidade Ambiental da **
 - [Globe.GL](https://github.com/vasturiano/globe.gl) e [Three.js](https://threejs.org): visualização 3D do globo (MIT).
 - [Vite](https://vitejs.dev): bundler (MIT).
 - [Supabase JS](https://github.com/supabase/supabase-js): Auth e banco (MIT).
-- [Outfit (Google Fonts)](https://fonts.google.com/specimen/Outfit): tipografia (OFL 1.1).
+- [Outfit](https://github.com/Outfitio/Outfit-Fonts), de The Outfit Project Authors: tipografia. O arquivo fica em `public/fonts/`, junto do texto da licença (SIL Open Font License 1.1).
 
 As estatísticas das missões e das dicas da tela de carregamento citam a fonte em comentário no código (UNEP, MapBiomas, SOS Mata Atlântica, AIMS, FAO e outras). As perguntas dos quizzes e parte dos fatos dos minigames ainda não têm fonte registrada item a item.
 
 ## Imagens
 
-As fotos das missões (`public/assets/photo-*`) e a textura do globo (`public/assets/earth-texture.webp`) são de terceiros e não entram na licença MIT. Todas têm licença livre e mostram o lugar real de cada missão. O jogo exibe o crédito no canto da foto e reúne todos na janela Sobre; o registro completo fica aqui.
+As fotos das missões (`public/assets/photo-*`) e a textura do globo (`public/assets/earth-texture.webp` e a versão reduzida `earth-texture-2k.webp`) são de terceiros e não entram na licença MIT. Todas têm licença livre e mostram o lugar real de cada missão. O jogo exibe o crédito no canto da foto e reúne todos na janela Sobre; o registro completo fica aqui.
 
 | Missão | Lugar da foto | Autor | Licença |
 |---|---|---|---|
@@ -41,7 +41,7 @@ As fotos das missões (`public/assets/photo-*`) e a textura do globo (`public/as
 
 As fotos do Commons foram recortadas para 840 × 480 pixels, sem outra alteração. As versões recortadas seguem a mesma licença do original: quem reaproveitar uma delas precisa manter o crédito e a licença. A textura é a mesma que acompanha os exemplos do three-globe, reduzida para 4096 × 2048, e a NASA pede o crédito ao NASA Earth Observatory.
 
-Os sprites e as ilustrações de `public/assets/generated/` e de `design/` foram feitos para o projeto.
+Os sprites e as ilustrações de `public/assets/sprites/` e de `design/` foram feitos para o projeto.
 
 ## Forks
 

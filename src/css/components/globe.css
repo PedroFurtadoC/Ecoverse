@@ -18,11 +18,19 @@
 
 /* Pinos clicáveis das missões em cada coordenada. */
 
+/* Quem recebe o clique é o pino e o nome, não a caixa inteira do marcador:
+   assim o espaço vazio em volta não cobre o marcador vizinho. */
 .globe-marker {
   text-align: center;
-  pointer-events: auto;
+  pointer-events: none;
   transition: transform 0.3s ease;
   transform-origin: center bottom;
+}
+
+.gm-pin,
+.gm-label,
+.gm-location {
+  pointer-events: auto;
 }
 
 .globe-marker:hover {
@@ -106,13 +114,26 @@
   }
 }
 
-/* Locked marker style */
-.globe-marker.locked .gm-label {
-  color: rgba(255, 255, 255, 0.35);
+/* Só a missão que dá para jogar agora fica com o nome à vista. Com várias
+   missões no mesmo continente, os nomes de todas se empilhavam uns sobre os
+   outros. As bloqueadas e as concluídas mostram o nome ao passar o mouse ou
+   ao receber o foco; o texto escondido não ocupa a área de clique. */
+.globe-marker.locked .gm-label,
+.globe-marker.locked .gm-location,
+.globe-marker.complete .gm-label,
+.globe-marker.complete .gm-location {
+  visibility: hidden;
 }
 
-.globe-marker.locked .gm-location {
-  color: rgba(255, 255, 255, 0.2);
+.globe-marker:hover .gm-label,
+.globe-marker:hover .gm-location,
+.globe-marker:focus-visible .gm-label,
+.globe-marker:focus-visible .gm-location {
+  visibility: visible;
+}
+
+.globe-marker:focus-visible {
+  z-index: 100;
 }
 
 .globe-marker.locked .gm-icon {

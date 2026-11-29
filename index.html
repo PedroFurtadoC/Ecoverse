@@ -47,17 +47,29 @@
          deixa o ícone com a borda cortada. -->
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap"
-      rel="stylesheet"
-    />
+    <!-- A fonte fica no próprio site: abre sem internet e nenhum pedido sai
+         para terceiros. É um arquivo só, com todos os pesos de 400 a 900. -->
+    <link rel="preload" href="/fonts/outfit-latin-v15.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- A textura do globo é o maior arquivo da abertura. Pedida daqui, ela
+         começa a descer junto com a página, e não depois de o JavaScript
+         rodar. A prioridade baixa deixa o CSS, a fonte e o código do app
+         passarem na frente, para a tela de carregamento aparecer logo. A
+         largura decide qual das duas: a mesma regra está em
+         src/js/config/data.js. -->
+    <link rel="preload" as="image" href="/assets/earth-texture-2k.webp" media="(max-width: 820px)" crossorigin fetchpriority="low" />
+    <link rel="preload" as="image" href="/assets/earth-texture.webp" media="(min-width: 821px)" crossorigin fetchpriority="low" />
 
     <!-- CSS crítico inline: posiciona splash e game-container ANTES do CSS principal
          carregar. visibility:hidden no #game-container exclui ele do layout calc enquanto
          o splash carrega, evitando shifts internos serem contabilizados no CLS. -->
     <style>
+      @font-face {
+        font-family: "Outfit";
+        font-style: normal;
+        font-weight: 400 900;
+        font-display: swap;
+        src: url("/fonts/outfit-latin-v15.woff2") format("woff2");
+      }
       html,
       body {
         background: #0b2e1a;
@@ -176,16 +188,16 @@
               >0</span
             >
           </div>
-          <div
+          <button
+            type="button"
             class="hud-stat impact"
-            aria-label="Impacto: quilos de CO2 evitados pelas missões concluídas"
-            title="Impacto: quilos de CO₂ evitados pelas missões que você já concluiu"
+            id="btn-impact"
+            title="Impacto: cada missão concluída soma pontos. É um indicador do jogo, não uma medição. Toque para ver os biomas"
           >
-            <img src="assets/icon-impact.svg" alt="" aria-hidden="true" /><span
-              id="hud-impact"
-              >0</span
-            >
-          </div>
+            <img src="assets/icon-impact.svg" alt="" aria-hidden="true" /><span class="sr-only">Impacto:</span
+            ><span id="hud-impact">0</span
+            ><span class="sr-only">pontos. Ver os biomas</span>
+          </button>
           <div
             class="hud-progress"
             aria-label="Missões concluídas no total de oito"
@@ -201,17 +213,17 @@
           <button
             class="hud-btn hud-btn--pomo"
             id="btn-pomodoro"
-            aria-label="Estudar: Pomodoro pra ganhar energia"
+            title="Pomodoro: cada sessão de foco rende energia para as missões"
           >
             <img src="assets/icon-timer.svg" alt="" aria-hidden="true" />
             <span class="hud-btn-emoji" aria-hidden="true">🍅</span>
             <span class="hud-btn-label">Estudar</span>
-            <span class="hud-btn-sub" aria-hidden="true">+Energia</span>
+            <span class="hud-btn-sub">+Energia</span>
           </button>
           <button
             class="hud-btn hud-btn--quiz"
             id="btn-quiz-ods"
-            aria-label="Quizzes ODS"
+            title="Quizzes dos Objetivos de Desenvolvimento Sustentável"
           >
             <span class="hud-btn-emoji" aria-hidden="true">📚</span>
             <span class="hud-btn-label">Quizzes</span>
@@ -239,21 +251,45 @@
       id="minigame-container"
       role="dialog"
       aria-modal="true"
-      aria-label="Minigame em andamento"
+      aria-labelledby="mg-title"
     >
-      <button
-        type="button"
-        class="mg-exit"
-        id="mg-exit-btn"
-        aria-label="Voltar ao globo (sai do minigame)"
-      >
-        <span class="mg-exit__icon" aria-hidden="true">←</span>
-        <span class="mg-exit__label">Voltar</span>
-      </button>
-      <header class="mg-header">
+      <header class="mg-barra">
+        <button
+          type="button"
+          class="mg-exit"
+          id="mg-exit-btn"
+          aria-label="Sair do jogo e voltar ao globo"
+        >
+          <span class="mg-exit__icon" aria-hidden="true">←</span>
+          <span class="mg-exit__label">Voltar</span>
+        </button>
         <h2 class="mg-title" id="mg-title"></h2>
+        <div class="mg-barra__acoes">
+          <button
+            type="button"
+            class="mg-exit mg-exit--icone"
+            id="mg-fullscreen-btn"
+            aria-label="Tela cheia"
+            hidden
+          >
+            <span class="mg-exit__icon" aria-hidden="true">⛶</span>
+          </button>
+          <button
+            type="button"
+            class="mg-exit"
+            id="mg-pause-btn"
+            aria-label="Pausar o jogo"
+            hidden
+          >
+            <span class="mg-exit__icon" aria-hidden="true">⏸</span>
+            <span class="mg-exit__label">Pausar</span>
+          </button>
+        </div>
       </header>
-      <div class="mg-grid" id="mg-grid"></div>
+      <div class="mg-palco">
+        <div class="mg-grid" id="mg-grid" tabindex="-1"></div>
+        <div class="mg-cena" id="mg-cena" hidden></div>
+      </div>
     </div>
 
     <section
@@ -367,6 +403,128 @@
               <strong>+5 moedas</strong></span
             >
           </div>
+        </div>
+      </div>
+    </div>
+
+    <div
+      class="modal-overlay"
+      id="modal-missions"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="missions-modal-title"
+    >
+      <div class="modal">
+        <div class="modal-header">
+          <h2 class="modal-title" id="missions-modal-title">🗺️ Missões</h2>
+          <button
+            class="modal-close"
+            data-close="modal-missions"
+            aria-label="Fechar"
+          >
+            ✕
+          </button>
+        </div>
+        <div class="modal-body">
+          <ol class="missions-list" id="missions-list"></ol>
+        </div>
+      </div>
+    </div>
+
+    <div
+      class="modal-overlay"
+      id="modal-squad"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="squad-modal-title"
+    >
+      <div class="modal modal--largo">
+        <div class="modal-header">
+          <h2 class="modal-title" id="squad-modal-title">🤝 Turma</h2>
+          <button
+            class="modal-close"
+            data-close="modal-squad"
+            aria-label="Fechar"
+          >
+            ✕
+          </button>
+        </div>
+        <div class="modal-body" id="squad-corpo"></div>
+      </div>
+    </div>
+
+    <div
+      class="modal-overlay"
+      id="modal-ecolab"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ecolab-modal-title"
+    >
+      <div class="modal modal--largo">
+        <div class="modal-header">
+          <h2 class="modal-title" id="ecolab-modal-title">🧪 EcoLab</h2>
+          <button
+            class="modal-close"
+            data-close="modal-ecolab"
+            aria-label="Fechar"
+          >
+            ✕
+          </button>
+        </div>
+        <div class="modal-body">
+          <p class="ecolab-painel__nota">
+            Nove experimentos para pôr a mão na massa: separar, montar o caminho de um resíduo e escolher o que fazer. Não gasta energia e não dá moedas. Aqui o que vale são as estrelas.
+          </p>
+          <ol class="ecolab-lista" id="ecolab-list"></ol>
+        </div>
+      </div>
+    </div>
+
+    <div
+      class="modal-overlay"
+      id="modal-journey"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="journey-modal-title"
+    >
+      <div class="modal modal--largo">
+        <div class="modal-header">
+          <h2 class="modal-title" id="journey-modal-title">🧭 Minha jornada</h2>
+          <button
+            class="modal-close"
+            data-close="modal-journey"
+            aria-label="Fechar"
+          >
+            ✕
+          </button>
+        </div>
+        <div class="modal-body jor-corpo" id="journey-body"></div>
+      </div>
+    </div>
+
+    <div
+      class="modal-overlay"
+      id="modal-biomes"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="biomes-modal-title"
+    >
+      <div class="modal modal--largo">
+        <div class="modal-header">
+          <h2 class="modal-title" id="biomes-modal-title">🌿 Biomas</h2>
+          <button
+            class="modal-close"
+            data-close="modal-biomes"
+            aria-label="Fechar"
+          >
+            ✕
+          </button>
+        </div>
+        <div class="modal-body">
+          <p class="imp-painel__nota">
+            Cada bioma muda conforme você avança: a missão tira os resíduos, o quiz traz a cor de volta e, com as oito missões concluídas, os animais retornam. É um retrato do seu progresso no jogo, não uma medição do lugar de verdade.
+          </p>
+          <ol class="imp-lista" id="biomes-list"></ol>
         </div>
       </div>
     </div>
@@ -528,13 +686,38 @@
           </div>
 
           <div class="menu-list">
+            <button class="menu-item" data-menu-action="journey">
+              🧭 Minha jornada
+              <span class="menu-badge">O que você já sabe</span>
+            </button>
+
+            <button class="menu-item" data-menu-action="missions">
+              🗺️ Missões
+              <span class="menu-badge">Lista</span>
+            </button>
+
+            <button class="menu-item" data-menu-action="squad" id="menu-squad" hidden>
+              🤝 Turma
+              <span class="menu-badge">Protótipo</span>
+            </button>
+
+            <button class="menu-item" data-menu-action="ecolab">
+              🧪 EcoLab
+              <span class="menu-badge">Experimentos</span>
+            </button>
+
+            <button class="menu-item" data-menu-action="biomes">
+              🌿 Biomas
+              <span class="menu-badge">Seu impacto</span>
+            </button>
+
             <button class="menu-item" data-menu-action="auth" data-auth-state="signed-out" hidden>
               🌱 Entrar ou criar conta
               <span class="menu-badge">Salva online</span>
             </button>
 
             <button class="menu-item" data-menu-action="leaderboard">
-              🏆 Ranking da turma
+              🏆 Ranking geral
             </button>
 
             <button class="menu-item" data-menu-action="about">
@@ -553,7 +736,7 @@
             </button>
 
             <button class="menu-item" data-menu-action="edit-nickname" data-auth-state="signed-in" hidden>
-              ✏️ Trocar apelido do ranking
+              ✏️ Trocar apelido
             </button>
 
             <button class="menu-item" data-menu-action="export" data-auth-state="signed-in" hidden>
@@ -620,7 +803,7 @@
                 maxlength="120"
               />
               <label class="auth-label" for="auth-display-name">
-                Como aparece no ranking <span class="auth-label__hint">(opcional)</span>
+                Apelido <span class="auth-label__hint">(opcional)</span>
               </label>
               <input
                 class="auth-input"
@@ -632,7 +815,7 @@
                 maxlength="60"
               />
               <p class="auth-fineprint auth-fineprint--inline">
-                Não é seu nome real, é o apelido que vai aparecer no ranking, que qualquer pessoa pode ver. Em branco, geramos um neutro pra você.
+                Não use seu nome de verdade. O apelido só aparece para outras pessoas se você tiver 18 anos ou mais e pedir para entrar no ranking geral. Em branco, geramos um neutro pra você.
               </p>
               <div class="auth-check">
                 <input type="checkbox" id="auth-consent" name="consent" required />
@@ -648,7 +831,7 @@
               </button>
               <p class="auth-fineprint">
                 O link vale 1 hora e funciona uma vez. Não pedimos CPF nem
-                telefone: só email e (opcional) nome de exibição pro ranking.
+                telefone: só email e, se quiser, um apelido.
               </p>
             </form>
           </div>
@@ -680,7 +863,7 @@
     >
       <div class="modal modal--leaderboard">
         <div class="modal-header">
-          <h2 class="modal-title" id="lb-modal-title">🏆 Ranking da turma</h2>
+          <h2 class="modal-title" id="lb-modal-title">🏆 Ranking geral</h2>
           <button
             class="modal-close"
             data-close="modal-leaderboard"
@@ -701,9 +884,7 @@
           <div class="lb-body" id="lb-body">
             <p class="lb-msg">Carregando ranking…</p>
           </div>
-          <p class="lb-footnote" data-auth-state="signed-out" hidden>
-            Crie sua conta pra aparecer no ranking e disputar com a turma.
-          </p>
+          <div class="lb-adesao" id="lb-adesao" aria-live="polite"></div>
         </div>
       </div>
     </div>
@@ -732,7 +913,7 @@
           <h3>O que coletamos</h3>
           <ul>
             <li><strong>Email</strong>, fornecido por você no cadastro: usado pra autenticar via magic link.</li>
-            <li><strong>Nome de exibição</strong>, opcional, usado no ranking. Deixando em branco, geramos um apelido neutro tipo <strong>Eco-explorador-A4F8</strong>, sorteado a partir do identificador da conta e sem nenhuma relação com o seu email. O ranking é público: qualquer pessoa vê o apelido, as moedas, as missões, as sessões de foco e a última atividade de cada conta.</li>
+            <li><strong>Apelido</strong>, opcional. Deixando em branco, geramos um apelido neutro tipo <strong>Eco-explorador-A4F8</strong>, sorteado a partir do identificador da conta e sem nenhuma relação com o seu email. O apelido só aparece para outras pessoas no ranking geral, e só entra nele quem declara ter 18 anos ou mais e pede para aparecer. De quem está no ranking, qualquer pessoa vê o apelido, as moedas, as missões, as sessões de foco e a última atividade. Dá para sair do ranking a qualquer momento, na própria tela dele.</li>
             <li><strong>Progresso de jogo</strong>: missões concluídas, conquistas, energia, moedas, impacto, quizzes, árvores plantadas, contagem de Pomodoros, melhor sequência e partidas perfeitas.</li>
             <li><strong>Sessões de Pomodoro</strong>: quando cada sessão de foco terminou, a duração e a tarefa anotada (opcional).</li>
             <li><strong>IP e navegador</strong>, automaticamente, pra segurança da sessão.</li>
@@ -740,7 +921,7 @@
           <p>Não pedimos CPF, telefone, endereço, dados financeiros ou qualquer informação sensível.</p>
 
           <h3>Por que coletamos</h3>
-          <p>Pra autenticar você, salvar seu progresso e mostrar o ranking de turma. Não vendemos nem usamos seus dados pra publicidade. Eles passam só pelos serviços que fazem a plataforma funcionar: Supabase (banco e login), Resend (entrega do email com o link) e Vercel (hospedagem do site). A fonte do texto vem do Google Fonts, então o seu navegador também faz um pedido aos servidores do Google.</p>
+          <p>Pra autenticar você, salvar seu progresso e, se você pedir, mostrar você no ranking geral. Não vendemos nem usamos seus dados pra publicidade. Eles passam só pelos serviços que fazem a plataforma funcionar: Supabase (banco e login), Resend (entrega do email com o link) e Vercel (hospedagem do site).</p>
 
           <h3>Onde os dados ficam</h3>
           <p>Em servidores Supabase, hospedados pela AWS em us-east-1 (EUA). Essa transferência internacional é autorizada por consentimento explícito no cadastro e por cláusulas contratuais padrão. O email com o link sai pelo Resend, a partir de São Paulo.</p>
@@ -800,7 +981,7 @@
           <p>O Ecoverse é uma plataforma educacional gratuita sobre sustentabilidade e gestão de resíduos, desenvolvida por estudantes da UNAERP como trabalho acadêmico.</p>
 
           <h3>Como funciona</h3>
-          <p>Você pode jogar sem cadastro (progresso fica salvo só neste navegador) ou criar conta com magic link (progresso vai pra nuvem e aparece no ranking de turma). É opcional, e a escolha é sua. Em computador compartilhado, saia da conta ao terminar: com o progresso já salvo na conta, o jogo volta ao começo pra próxima pessoa.</p>
+          <p>Você pode jogar sem cadastro (progresso fica salvo só neste navegador) ou criar conta com magic link (progresso vai pra nuvem; no ranking geral só aparece quem tem 18 anos ou mais e pede). É opcional, e a escolha é sua. Em computador compartilhado, saia da conta ao terminar: com o progresso já salvo na conta, o jogo volta ao começo pra próxima pessoa.</p>
 
           <h3>Conduta</h3>
           <ul>

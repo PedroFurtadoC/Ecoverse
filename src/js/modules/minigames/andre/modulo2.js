@@ -1,141 +1,100 @@
 // Missão 2: Resíduos eletrônicos na Bacia do Congo.
+//
+// Um resíduo cai do alto e o jogador escolhe, antes de ele tocar o solo, um
+// dos três coletores do rodapé. São cinco ondas, cada uma mais rápida, com uma
+// pausa entre elas para um fato sobre resíduo eletrônico. Acerto vale pontos
+// (mais com combo); erro e resíduo que toca o solo custam uma vida. Vence quem
+// chega ao fim da onda 5 com pelo menos uma vida.
+//
 // Contrato e exemplos: src/js/modules/minigames/README.md
-
-
 
 import {
   CanvasMinigame,
   PersistenceStore,
-  HUDController,
   ScoreSystem,
   ComboSystem,
   LivesSystem,
   ParticleSystem,
-  GameTimer,
-  GameOverlay,
-  WaveSystem,
-  MissionSystem,
-  emojiSprite,
 } from '../gamekit.js';
+import { criarHud } from '../shell/hud.js';
+import { sprite, imagens } from '../shell/sprites.js';
+import '../../../../css/components/minigame-andre-2.css';
 
 /* ═══════════════════════════════════════════════════════════════════════
-   Constantes
+   Regras da partida
    ═══════════════════════════════════════════════════════════════════════ */
-const ASSETS_PATH   = '/assets/generated/cutouts/';
-const TOTAL_SECONDS = 50;
-const WIN_SCORE     = 60;
-const FLY_FRAMES    = 50;   // frames da animação Bézier até a lixeira
-const RESULT_FRAMES = 55;   // pausa pós-avaliação
+const VIDAS           = 5;
+const PONTOS_ACERTO   = 10;
+const ITENS_POR_ONDA  = 4;
+const VOO_QUADROS     = 40;   // voo até o coletor (~0,67 s)
+const PAUSA_ACERTO    = 45;
+const PAUSA_ERRO      = 80;   // no erro a dica fica mais tempo na tela
+const INTERVALO_QUADROS = 540; // pausa entre ondas: 9 s, ou até o "Continuar"
 
-/* ── Ondas, velocidade reduzida para dar mais tempo ao jogador ─────────
-   Onda 1 começa MUITO devagar (0.22 px/frame ≈ cai ~8% do canvas por segundo).
-   Onda 5 chega a 1.05, mais fácil que a versão anterior (era 1.70).
+// Quadros (1/60 s) que o resíduo leva do alto até o solo, em cada onda. A
+// distância é a da tela, então a pressa é a mesma em qualquer aparelho.
+const ONDAS = [
+  { queda: 400, nome: 'Devagar' },
+  { queda: 320, nome: 'Moderado' },
+  { queda: 255, nome: 'Rápido' },
+  { queda: 195, nome: 'Urgente' },
+  { queda: 150, nome: 'Crítico' },
+];
+const TOTAL = ONDAS.length * ITENS_POR_ONDA;
+
+/* ── Resíduos ───────────────────────────────────────────────────────────
+   coletor aponta para um id de COLETORES. O aviso aparece depois do acerto.
    ─────────────────────────────────────────────────────────────────────── */
-const WAVE_DEFS = [
-  { fallSpeed: 0.20, pickFrames: 400, label: 'Devagar'   },
-  { fallSpeed: 0.35, pickFrames: 320, label: 'Moderado'  },
-  { fallSpeed: 0.53, pickFrames: 255, label: 'Rápido'    },
-  { fallSpeed: 0.75, pickFrames: 195, label: 'Urgente'   },
-  { fallSpeed: 1.00, pickFrames: 148, label: 'CRÍTICO!'  },
+const RESIDUOS = [
+  { id: 'smartphone', src: 'waste-smartphone',       label: 'Smartphone',      coletor: 'eletronico',
+    aviso: 'Contém ouro, cobre e cobalto, muito valiosos para reciclar!' },
+  { id: 'monitor',    src: 'waste-tv',               label: 'Monitor',         coletor: 'eletronico',
+    aviso: 'Telas antigas contêm chumbo: jamais quebre ou incinere!' },
+  { id: 'headphones', src: 'waste-headphones',       label: 'Fone de Ouvido',  coletor: 'eletronico',
+    aviso: 'Metais raros nos ímãs: a reciclagem recupera neodímio.' },
+  { id: 'charger',    src: 'waste-charger',          label: 'Carregador/Cabo', coletor: 'eletronico',
+    aviso: 'A carcaça de plástico é separada do fio de metal antes da reciclagem.' },
+  { id: 'keyboard',   src: 'waste-keyboard',         label: 'Teclado',         coletor: 'eletronico',
+    aviso: 'O plástico ABS do teclado é reciclável: não vai no coletor comum!' },
+  { id: 'battery',    src: 'waste-battery',          label: 'Bateria',         coletor: 'perigoso',
+    aviso: 'Pilhas e baterias têm metais que contaminam o solo e a água: descarte especial!' },
+  { id: 'pesticide',  src: 'waste-pesticide-bottle', label: 'Pesticida',       coletor: 'perigoso',
+    aviso: 'Pesticidas contaminam o solo e a água: descarte especial!' },
+  { id: 'can',        src: 'waste-metal-can',        label: 'Lata de Metal',   coletor: 'metal',
+    aviso: 'Latas de metal são altamente recicláveis: descarte no coletor certo!' },
+  { id: 'nail',       src: 'waste-nail',             label: 'Prego',           coletor: 'metal',
+    aviso: 'Pregos são feitos de aço, que é altamente reciclável!' },
 ];
 
-/* ── 8 tipos de resíduo eletrônico ──────────────────────────────────────
-   Sprites existentes: waste-smartphone, waste-circuit-board, waste-battery.
-   Demais itens usam src de fallback (são sobrescritos pelo emoji via _drawSprite
-   quando o sprite não é o "certo" para aquele id).
+/* ── Coletores ──────────────────────────────────────────────────────────
+   Metal amarelo e perigoso laranja, pela CONAMA 275/2001. O de eletrônicos
+   é o azul-petróleo do projeto. `cor` é o nome da cor, para quem não vê a
+   tela; `brilho` é o realce de quando o coletor está em foco.
    ─────────────────────────────────────────────────────────────────────── */
-/** @type {Array<{id:string, src:string, label:string, correctBin:string, emoji:string, toxicAlert:string}>} */
-const EWASTE_DEFS = [
-  // ── Eletrônico ────────────────────────────────────────────────
-  {
-    id: 'smartphone', src: 'waste-smartphone.png',
-    label: 'Smartphone',       correctBin: 'eletronic',
-    emoji: '📱',
-    toxicAlert: '⚠️ Contém ouro, cobre e cobalto, muito valiosos para reciclar!',
-  },
-  {
-    id: 'monitor', src: 'waste-tv.png',
-    label: 'Monitor',           correctBin: 'eletronic',
-    emoji: '🖥️',
-    toxicAlert: '🔵 Telas antigas contêm chumbo: jamais quebre ou incinere!',
-  },
-  {
-    id: 'headphones', src: 'waste-headphones.png',
-    label: 'Fone de Ouvido',    correctBin: 'eletronic',
-    emoji: '🎧',
-    toxicAlert: '🔩 Metais raros nos ímãs: a reciclagem recupera neodímio.',
-  },
-  {
-    id: 'charger', src: 'waste-charger.png',
-    label: 'Carregador/Cabo',   correctBin: 'eletronic',
-    emoji: '⚡',
-    toxicAlert: '♻️ Carcaça plástica → separar do fio metálico antes de reciclar.',
-  },
-  {
-    id: 'keyboard', src: 'waste-keyboard.png',
-    label: 'Teclado',           correctBin: 'eletronic',
-    emoji: '⌨️',
-    toxicAlert: '🛍️ Plástico ABS do teclado é reciclável: não jogue no lixo!',
-  },
-  // ── Resíduo Perigoso ────────────────────────────────────────────────
-  {
-    id: 'battery', src: 'waste-battery.png',
-    label: 'Bateria',           correctBin: 'hazard',
-    emoji: '🔋',
-    toxicAlert: '🔴 Cádmio e lítio contaminam o solo por séculos: descarte especial!',
-  },
-  {
-    id: 'pesticide', src: 'waste-pesticide-bottle.png',
-    label: 'Pesticida',           correctBin: 'hazard',
-    emoji: '🧪',
-    toxicAlert: '🔴 Pesticidas contaminam o solo e a água: descarte especial!',
-  },
-  // ── Metal ────────────────────────────────────────────────
-  {
-    id: 'can', src: 'waste-metal-can.png',
-    label: 'Lata de Metal',           correctBin: 'metal',
-    emoji: '🥫',
-    toxicAlert: '♻️ Latas de metal são altamente recicláveis: descarte no coletor certo!',
-  },
-  {
-    id: 'nail', src: 'waste-nail.png',
-    label: 'Prego',           correctBin: 'metal',
-    emoji: '🔩',
-    toxicAlert: '♻️ Pregos são feitos de aço, que é altamente reciclável!',
-  },
+const COLETORES = [
+  { id: 'metal',      src: 'bin-metal',  label: 'Metal',      nome: 'metal',              cor: 'amarelo',       brilho: '#fff176' },
+  { id: 'eletronico', src: 'bin-ewaste', label: 'Eletrônico', nome: 'resíduo eletrônico', cor: 'azul-petróleo', brilho: '#80cbc4' },
+  { id: 'perigoso',   src: 'bin-hazard', label: 'Perigoso',   nome: 'resíduo perigoso',   cor: 'laranja',       brilho: '#ffcc80' },
 ];
 
-/* ── 3 Lixeiras ─────────────────────────────────────────────────────── */
-/** @type {Array<{id:string, src:string, label:string, emoji:string, color:string, hoverColor:string}>} */
-const BIN_DEFS = [
-  { id: 'metal',     src: 'bin-metal.png',  label: 'Metal',              emoji: '🔩', color: '#37474f', hoverColor: '#78909c' },
-  { id: 'eletronic', src: 'bin-trash.png',  label: 'Resíduo Eletrônico', emoji: '🪫', color: '#1a6e36', hoverColor: '#8abd9b' },
-  { id: 'hazard',    src: 'bin-hazard.png', label: 'Resíduo Perigoso',   emoji: '☣️', color: '#ffa622', hoverColor: '#ecc07e' },
-];
-
-/* ── Fatos educativos (exibidos entre ondas) ──────────────────────────── */
-const EWASTE_FACTS = [
+/* ── Fatos das pausas entre ondas, um por pausa ─────────────────────────
+   GEM 2024 é o Global E-waste Monitor 2024, da UNITAR e da ITU.
+   ─────────────────────────────────────────────────────────────────────── */
+const FATOS = [
   'Em 2022, o mundo gerou 62 milhões de toneladas de resíduos eletrônicos, um recorde (GEM 2024).',
   'Apenas 22% dos resíduos eletrônicos do mundo são reciclados formalmente (GEM 2024).',
-  'Baterias descartadas no lixo comum liberam cádmio e lítio em lençóis freáticos.',
-  'Placas de circuito queimadas a céu aberto liberam mercúrio e dioxinas no ar.',
-  'Um smartphone tem mais de 60 elementos químicos: ouro, prata, cobalto e mais.',
-  'A Bacia do Congo absorve ilegalmente toneladas de resíduos eletrônicos da Europa e dos EUA todo ano.',
-  'Reciclar 1 tonelada de celulares recupera ~340 g de ouro, 40× mais que minério bruto.',
-  'O chumbo de monitores antigos pode intoxicar crianças que brincam em terrenos contaminados.',
+  'Na África, menos de 1% dos resíduos eletrônicos gerados em 2022 foi reciclado formalmente (GEM 2024).',
+  'Em 2022, 3,3 milhões de toneladas de resíduos eletrônicos saíram de países ricos para países de renda média e baixa sem controle (GEM 2024).',
 ];
 
-/* ── Missões ─────────────────────────────────────────────────────────── */
-const MISSION_DEFS = [
-  { id: 'catch5',  text: 'Separe 5 seguidos',    type: 'consecutive_catch', target: 5,  reward: { pts: 20 } },
-  { id: 'catch10', text: 'Separe 10 itens',       type: 'total_catch',       target: 10, reward: { pts: 25 } },
-  { id: 'combo4',  text: 'Alcance combo ×4',      type: 'reach_combo',       target: 4,  reward: { pts: 30 } },
-  { id: 'survive', text: 'Sobreviva 25 segundos', type: 'survive_frames',    target: 1500, reward: { pts: 35 } },
-];
+/* O jogo só começa com todos os sprites já decodificados. */
+export const MANIFESTO = {
+  essenciais: imagens([...RESIDUOS, ...COLETORES].map((d) => d.src)),
+  opcionais: [{ tipo: 'fonte', familia: 'Outfit', peso: 700 }],
+};
 
-/* ═══════════════════════════════════════════════════════════════════════
-   Utilitário: Bézier quadrática
-   ═══════════════════════════════════════════════════════════════════════ */
+const FONTE = '"Outfit", system-ui, sans-serif';
+
 function bezier2(t, p0, p1, p2) {
   const mt = 1 - t;
   return {
@@ -144,815 +103,740 @@ function bezier2(t, p0, p1, p2) {
   };
 }
 
-/* ═══════════════════════════════════════════════════════════════════════
-   Classe principal
-   ═══════════════════════════════════════════════════════════════════════ */
+// Quebra um texto em linhas que cabem na largura, com a fonte já no contexto.
+function quebrarLinhas(ctx, texto, largura) {
+  const linhas = [];
+  let linha = '';
+  for (const palavra of texto.split(' ')) {
+    const teste = linha ? `${linha} ${palavra}` : palavra;
+    if (linha && ctx.measureText(teste).width > largura) {
+      linhas.push(linha);
+      linha = palavra;
+    } else {
+      linha = teste;
+    }
+  }
+  if (linha) linhas.push(linha);
+  return linhas;
+}
+
 export class Modulo2 extends CanvasMinigame {
-  /**
-   * @param {HTMLElement} containerElement
-   * @param {Function} onGameEnd  callback({ success: boolean, finalScore: number })
-   * @param {Object} [options]
-   */
   constructor(containerElement, onGameEnd, options = {}) {
     super(containerElement, onGameEnd, options);
 
-    /** @type {'idle'|'flying'|'result'|'missed'} */
-    this.state          = 'idle';
-    /** @type {{ def: Object, x: number, y: number, pickTimer: number }|null} */
-    this.currentItem    = null;
-    this.flyProgress    = 0;
-    this.resultFrames   = 0;
-    this.lastCorrect    = false;
-    this.flyTarget      = null;
-    /** ID do bin correto do último item (salvo antes de nullar currentItem) */
-    this.lastCorrectBinId = null;
+    /** 'caindo': resíduo no ar, à espera da escolha. 'voando': a caminho do
+     *  coletor. 'resultado': pausa curta com o acerto ou a dica.
+     *  'intervalo': pausa entre ondas, com o fato. */
+    this.estado    = 'caindo';
+    /** @type {{ def: Object, queda: number, x: number, y: number }|null} */
+    this.residuo   = null;
+    this.onda      = 1;
+    this.naOnda    = 0;
+    this.vez       = 0;
+    this.voo       = null;
+    this.progressoVoo = 0;
+    this.pausa     = 0;
+    this.intervalo = 0;
+    this.acertou   = false;
+    /** Coletor certo do último erro ou do último resíduo que caiu. */
+    this.dica      = null;
+    /** Faixa de texto do alto: { texto, tipo: 'acerto'|'erro'|'info' }. */
+    this.faixa     = { texto: 'Escolha o coletor antes que o resíduo toque o solo.', tipo: 'info' };
+    this.emFoco    = -1;
+    this.fumaca    = [];
+    /** Textos que sobem e somem: pontos do acerto, "Tocou o solo!". */
+    this.flutuantes = [];
 
-    // Parâmetros da onda atual
-    this.fallSpeed   = WAVE_DEFS[0].fallSpeed;
-    this.pickFrames  = WAVE_DEFS[0].pickFrames;
-    this.inWaveBreak = false;
-    this.factIndex   = 0;
+    this.acertos   = 0;
+    /** Erros da partida, para o resumo: resíduo, coletor certo e se caiu. */
+    this.erros     = [];
 
-    this.hoveredBin     = -1;
-    this.mouseX         = 0;
-    this.mouseY         = 0;
-    this.bgCache        = null;
-    this.bgCacheW       = 0;
-    this.smokeParticles = [];
-
-    this.totalItems  = 0;
-    this.wrongCount  = 0;
-    this.missedCount = 0;
-
-    this._store = new PersistenceStore('m2');
-    /** @type {Record<string, HTMLImageElement>} */
-    this._imgs  = {};
+    this.geo       = null;
+    this.fundo     = null;
+    this._store    = new PersistenceStore('m2');
   }
 
-  /* ── Assets ─────────────────────────────────────────────────────── */
-  _loadImage(src) {
-    if (!this._imgs[src]) {
-      const img = new Image();
-      img.src   = ASSETS_PATH + src;
-      this._imgs[src] = img;
-    }
-    return this._imgs[src];
+  _imagem(src) {
+    return this.recursos?.imagem(sprite(src)) ?? null;
   }
 
-  _preloadAssets() {
-    const srcs = new Set([...EWASTE_DEFS.map(t => t.src), ...BIN_DEFS.map(b => b.src)]);
-    for (const s of srcs) this._loadImage(s);
-  }
+  /* ── Encaixe na tela ────────────────────────────────────────────── */
 
-  /**
-   * Desenha sprite carregado OU fallback emoji.
-   * Se o src for de outro item (reutilizado como fallback de arquivo),
-   * prefere sempre o emoji para não confundir o jogador.
-   */
-  _drawSprite(ctx, itemDef, cx, cy, w, h) {
-    // Só usa o sprite real se o src for o arquivo "canônico" do item
-    const isCanonical = itemDef.src.includes(itemDef.id);
-    const img = this._imgs[itemDef.src];
-    const useImg = isCanonical && img && img.complete && img.naturalWidth > 0;
+  // Três coletores numa fileira no rodapé, onde o polegar alcança. Em cima,
+  // uma faixa para o aviso do último resíduo; no meio, o céu por onde ele cai.
+  _calcularGeometria() {
+    const { W, H } = this;
+    const deitado = W >= H * 1.1;
+    const margem  = Math.max(8, W * 0.02);
+    const passo   = Math.min((W - margem * 2) / COLETORES.length, 280);
+    const inicio  = (W - passo * COLETORES.length) / 2;
+    const rotulo  = Math.round(Math.max(12, Math.min(18, passo * 0.12)));
+    const lado    = Math.max(40, Math.min(passo * 0.62, H * (deitado ? 0.22 : 0.15), 150));
+    const altura  = lado + rotulo + 14;
+    const base    = H - Math.max(4, H * 0.015);
+    const topoColetores = base - altura;
 
-    if (useImg) {
-      ctx.drawImage(img, Math.round(cx - w / 2), Math.round(cy - h / 2), w, h);
-    } else {
-      const size = Math.min(w, h) * 0.72;
-      ctx.drawImage(emojiSprite(itemDef.emoji, size),
-        Math.round(cx - size), Math.round(cy - size));
-    }
-  }
+    const textoFaixa = Math.round(Math.max(12, Math.min(17, W * 0.032, H * 0.04)));
+    const faixa      = Math.round(textoFaixa * 1.3 * 2 + 12);
+    const solo       = topoColetores - 4;
+    const zona       = solo - faixa;
+    const texto      = Math.round(Math.max(13, Math.min(20, W * 0.03, zona * 0.09)));
+    const tamanho    = Math.max(40, Math.min(W * 0.18, zona * 0.3, 120));
 
-  /** Versão para lixeiras (sem lógica de canonical). */
-  _drawBinSprite(ctx, binDef, cx, cy, w, h) {
-    const img = this._imgs[binDef.src];
-    if (img && img.complete && img.naturalWidth > 0) {
-      ctx.drawImage(img, Math.round(cx - w / 2), Math.round(cy - h / 2), w, h);
-    } else {
-      const size = Math.min(w, h) * 0.72;
-      ctx.drawImage(emojiSprite(binDef.emoji, size),
-        Math.round(cx - size), Math.round(cy - size));
-    }
-  }
-
-  /* ── Posicionamento ─────────────────────────────────────────────── */
-
-  /** 3 lixeiras no fundo, distribuídas em 18 % · 50 % · 82 %. */
-  _getBinPositions() {
-    const W  = this.canvas.width;
-    const H  = this.canvas.height;
-    const BW = Math.round(W * 0.14);
-    const BH = Math.round(BW * 1.25);
-    const yBase = H - BH - Math.round(H * 0.08);
-    return BIN_DEFS.map((def, i) => ({
+    const coletores = COLETORES.map((def, i) => ({
       def,
-      x:  Math.round(W * (0.18 + i * 0.32)),
-      y:  yBase,
-      w:  BW,
-      h:  BH,
+      x: inicio + passo * (i + 0.5),
+      y: topoColetores + 4 + lado / 2,
+      lado,
+      // Área de toque: a célula inteira, sem sobreposição com as vizinhas.
+      celula: { x: inicio + passo * i, y: topoColetores, w: passo, h: altura },
     }));
+
+    this.geo = {
+      coletores,
+      rotulo,
+      textoFaixa,
+      faixa,
+      solo,
+      texto,
+      tamanho,
+      // O nome vai acima do resíduo, então ele nasce abaixo da faixa e do nome.
+      inicioY: faixa + texto + 8 + tamanho / 2,
+      fimY: solo - tamanho / 2,
+      horizonte: faixa + zona * 0.42,
+    };
   }
 
-  /** Y inicial dos itens (topo). */
-  _getItemSpawnY() { return Math.round(this.canvas.height * 0.10); }
+  aoRedimensionar() {
+    this._calcularGeometria();
+    this.fundo = null;
+    this._posicionarBotoes();
+    if (this.residuo && this.estado === 'caindo') this._posicionarResiduo();
+  }
 
-  /** Y do "solo", se o item passar daqui sem triagem, perde vida. */
-  _getMissThreshold() {
-    const bins = this._getBinPositions();
-    return bins[0].y - 20;
+  /* ── Montagem ───────────────────────────────────────────────────── */
+  // Deixa a tela, os controles e o primeiro resíduo prontos, sem contar tempo.
+  montar() {
+    this.container.innerHTML = `
+      <div class="mg-jogo m2-jogo">
+        <div class="mg-jogo__area m2-area">
+          <canvas class="m2-canvas" aria-hidden="true"></canvas>
+          <div class="m2-coletores" role="group" aria-label="Coletores"></div>
+          <div class="m2-intervalo" hidden>
+            <div class="m2-intervalo__cartao" role="group" aria-labelledby="m2-intervalo-titulo">
+              <p class="m2-intervalo__titulo" id="m2-intervalo-titulo"></p>
+              <p class="m2-intervalo__fato"></p>
+              <div class="m2-intervalo__trilho" aria-hidden="true"><div class="m2-intervalo__barra"></div></div>
+              <button type="button" class="mg-botao mg-botao--principal m2-continuar">Continuar</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    this.raiz = this.container.querySelector('.m2-jogo');
+
+    const area = this.container.querySelector('.m2-area');
+    this.hud = criarHud(this.raiz, {
+      objetivo: `Separe os ${TOTAL} resíduos sem perder as ${VIDAS} vidas`,
+      itens: [
+        { id: 'onda', rotulo: 'Onda', valor: `1 de ${ONDAS.length}` },
+        { id: 'pontos', rotulo: 'Pontos', valor: '0' },
+        { id: 'combo', rotulo: 'Combo', valor: '×1' },
+      ],
+      vidas: VIDAS,
+    });
+    this.raiz.insertBefore(this.hud.el, area);
+
+    // Cada coletor é um botão de verdade por cima do desenho: recebe toque,
+    // clique, Tab e leitor de tela sem depender de acertar um ponto do canvas.
+    this.botoes = COLETORES.map((def, i) => {
+      const botao = document.createElement('button');
+      botao.type = 'button';
+      botao.className = 'm2-coletor';
+      botao.dataset.coletor = def.id;
+      botao.setAttribute('aria-label', `Coletor de ${def.nome}, ${def.cor}. Tecla ${i + 1}`);
+      botao.addEventListener('click', () => this._arremessar(i));
+      botao.addEventListener('pointerenter', () => { this.emFoco = i; });
+      botao.addEventListener('pointerleave', () => { if (this.emFoco === i) this.emFoco = -1; });
+      botao.addEventListener('focus', () => { this.emFoco = i; });
+      botao.addEventListener('blur', () => { if (this.emFoco === i) this.emFoco = -1; });
+      return botao;
+    });
+    this.container.querySelector('.m2-coletores').append(...this.botoes);
+
+    this.painel = {
+      caixa: this.container.querySelector('.m2-intervalo'),
+      titulo: this.container.querySelector('.m2-intervalo__titulo'),
+      fato: this.container.querySelector('.m2-intervalo__fato'),
+      barra: this.container.querySelector('.m2-intervalo__barra'),
+      continuar: this.container.querySelector('.m2-continuar'),
+    };
+    this.painel.continuar.addEventListener('click', () => this._fecharIntervalo());
+
+    this.lives = new LivesSystem(VIDAS);
+    // Sem queda por demora (0): quem pressiona é o resíduo caindo.
+    this.combo = new ComboSystem(
+      [{ min: 6, multiplier: 3 }, { min: 3, multiplier: 2 }, { min: 0, multiplier: 1 }],
+      0,
+    );
+    this.score = new ScoreSystem(this._store, 'best_score', this.combo);
+    this.parts = new ParticleSystem();
+    this.score.on('changed', (pontos) => this.hud.definir('pontos', pontos));
+    this.lives.on('changed', (vidas) => this.hud.vidas(vidas));
+
+    this._encaixarCanvas(this.container.querySelector('.m2-canvas'));
+
+    // Teclas 1 a 3 escolhem o coletor de qualquer lugar da tela; Enter
+    // encerra a pausa entre ondas.
+    this._listen(window, 'keydown', (e) => {
+      if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+      if (e.key === 'Enter' && this.estado === 'intervalo') {
+        e.preventDefault();
+        this._fecharIntervalo();
+        return;
+      }
+      const indice = Number(e.key) - 1;
+      if (!Number.isInteger(indice) || indice < 0 || indice >= COLETORES.length) return;
+      e.preventDefault();
+      this._arremessar(indice);
+    });
+
+    this.raiz.dataset.onda = '1';
+    this._proximoResiduo();
+    this._montado = true;
+    this.draw();
   }
 
   /* ── Start ──────────────────────────────────────────────────────── */
   start() {
-    const best = this._store.getInt('best_score', 0);
-
-    this.container.innerHTML = `
-    <div class="m2-wrap">
-      <div class="m2-hud">
-        <div class="m2-hud-item">Pontos: <strong id="m2-score">0</strong></div>
-        <div class="m2-hud-item">Combo: <span class="m2-combo" id="m2-combo">—</span></div>
-        <div class="m2-hud-item" id="m2-hearts">❤️❤️❤️❤️❤️</div>
-        <div class="m2-hud-item"><span class="m2-wave-badge" id="m2-wave">Onda 1</span></div>
-        <div class="m2-hud-item">Tempo: <strong id="m2-timer">${TOTAL_SECONDS}</strong>s</div>
-        <div class="m2-hud-item" id="m2-best-wrap" style="${best > 0 ? '' : 'display:none'}">
-          🏆 <strong id="m2-best">${best}</strong>
-        </div>
-      </div>
-      <div class="m2-mission-bar">
-        <span>🎯 <span id="m2-mission-text">—</span></span>
-        <div class="m2-mission-track">
-          <div class="m2-mission-fill" id="m2-mission-fill" style="width:0%"></div>
-        </div>
-        <span id="m2-mission-prog">—</span>
-      </div>
-      <div class="m2-pick-bar-wrap"><div id="m2-pick-bar"></div></div>
-      <canvas id="m2-canvas"></canvas>
-      <p class="m2-tip">
-        Clique no <strong>coletor certo</strong> antes que o resíduo eletrônico toque o solo!
-        ☣️ Descarte correto evita mercúrio e chumbo no Congo.
-      </p>
-    </div>
-    `;
-
-    this._setupCanvas(this.container.querySelector('#m2-canvas'), 0.52);
-    this._preloadAssets();
-
-    this.hud = new HUDController(this.container, {
-      score:       '#m2-score',
-      combo:       '#m2-combo',
-      hearts:      '#m2-hearts',
-      timer:       '#m2-timer',
-      wave:        '#m2-wave',
-      best:        '#m2-best',
-      bestWrap:    '#m2-best-wrap',
-      missionText: '#m2-mission-text',
-      missionFill: '#m2-mission-fill',
-      missionProg: '#m2-mission-prog',
-      pickBar:     '#m2-pick-bar',
-    });
-
-    this.lives    = new LivesSystem(5, this.hud, 'hearts');
-    this.combo    = new ComboSystem(
-      [{ min: 6, multiplier: 3 }, { min: 3, multiplier: 2 }, { min: 0, multiplier: 1 }],
-      200,
-    );
-    this.score    = new ScoreSystem(this._store, 'best_score', this.combo);
-    this.parts    = new ParticleSystem();
-    this.timer    = this._own(new GameTimer(TOTAL_SECONDS, this.hud, 'timer'));
-    this.waves    = this._own(new WaveSystem(WAVE_DEFS, { waveDuration: 11000, breakDuration: 3500 }));
-    this.missions = new MissionSystem(MISSION_DEFS);
-
-    this._wireEvents();
-
-    this.canvas.addEventListener('mousemove', e => {
-      const { x, y } = this._canvasCoords(e);
-      this.mouseX = x; this.mouseY = y;
-      this._updateHoveredBin();
-    });
-    this.canvas.addEventListener('click', e => {
-      const { x, y } = this._canvasCoords(e);
-      this.mouseX = x; this.mouseY = y;
-      this._handleClick();
-    });
-    this.canvas.addEventListener('touchmove', e => {
-      e.preventDefault();
-      const { x, y } = this._canvasCoords(e.touches[0]);
-      this.mouseX = x; this.mouseY = y;
-      this._updateHoveredBin();
-    }, { passive: false });
-    this.canvas.addEventListener('touchend', e => {
-      e.preventDefault();
-      const { x, y } = this._canvasCoords(e.changedTouches[0]);
-      this.mouseX = x; this.mouseY = y;
-      this._handleClick();
-    }, { passive: false });
-
-    this.hud.setVisible('bestWrap', this.score.bestScore > 0);
-    this.hud.setText('best', this.score.bestScore);
-    this.fallSpeed   = WAVE_DEFS[0].fallSpeed;
-    this.pickFrames  = WAVE_DEFS[0].pickFrames;
-    this.factIndex   = Math.floor(Math.random() * EWASTE_FACTS.length);
-    this.gameActive  = true;
-
-    this._spawnNextItem();
-    this.timer.start();
-    this.missions.start();
-    this.waves.start();
+    if (!this._montado) this.montar();
+    this.gameActive = true;
+    this.hud.anunciar(`Onda 1 de ${ONDAS.length}. Resíduo: ${this.residuo.def.label}`);
     this.gameLoop();
   }
 
-  /* ── Eventos ────────────────────────────────────────────────────── */
-  _wireEvents() {
-    this.score.on('changed', val => this.hud.setText('score', val));
-    this.combo.on('increment', () => {
-      this._syncComboHUD();
-      this.missions.notifyCombo(this.combo.combo);
+  _posicionarBotoes() {
+    if (!this.botoes || !this.geo) return;
+    this.geo.coletores.forEach(({ celula }, i) => {
+      const estilo = this.botoes[i].style;
+      estilo.left   = `${(celula.x / this.W) * 100}%`;
+      estilo.top    = `${(celula.y / this.H) * 100}%`;
+      estilo.width  = `${(celula.w / this.W) * 100}%`;
+      estilo.height = `${(celula.h / this.H) * 100}%`;
     });
-    this.combo.on('broken', () => this._syncComboHUD());
-    this.timer.on('expired', () => this.endGame(false));
-
-    this.waves.on('waveStart', (num, def) => {
-      this.fallSpeed   = def.fallSpeed;
-      this.pickFrames  = def.pickFrames;
-      this.inWaveBreak = false;
-      this.hud.setText('wave', `Onda ${num}: ${def.label}`);
-      this.parts.spawnFloat(this.canvas.width / 2, 55,
-        `🌊 Onda ${num}!`, '#4dd0e1', 15);
-    });
-    this.waves.on('breakStart', () => {
-      this.inWaveBreak = true;
-      this.factIndex++;
-    });
-
-    this.missions.on('new', (m) => {
-      this.hud.setText('missionText', m.text);
-      this.hud.setStyle('missionFill', 'width', '0%');
-      this.hud.setText('missionProg', `0/${m.target}`);
-    });
-    this.missions.on('progress', (_m, cur, target) => {
-      this.hud.setStyle('missionFill', 'width',
-        `${Math.min(100, Math.round((cur / target) * 100))}%`);
-      this.hud.setText('missionProg', `${cur}/${target}`);
-    });
-    this.missions.on('completed', (m) => {
-      if (m.reward?.pts) {
-        this.score.add(m.reward.pts);
-        this.parts.spawnFloat(this.canvas.width / 2, 60,
-          `🎯 Missão! +${m.reward.pts} pts`, '#ffd600', 15);
-      }
-    });
+    // O grupo de botões acompanha o canvas, que pode não ocupar a área toda.
+    const grupo = this.botoes[0].parentElement;
+    grupo.style.width = `${this.W}px`;
+    grupo.style.height = `${this.H}px`;
   }
 
-  _syncComboHUD() {
-    if (this.combo.isActive()) {
-      const mult  = this.combo.getMultiplier();
-      const color = mult >= 3 ? '#ff6b35' : mult >= 2 ? '#ffd600' : '#7df0c8';
-      this.hud.setText('combo', `×${this.combo.combo} (×${mult})`);
-      this.hud.setStyle('combo', 'color', color);
-      this.hud.flashClass('combo', 'bump', 150);
-    } else {
-      this.hud.setText('combo', '—');
-      this.hud.setStyle('combo', 'color', '#ffd600');
-    }
+  _mudarEstado(estado) {
+    this.estado = estado;
+    this.raiz.dataset.estado = estado;
   }
 
-  /* ── Spawn e interação ──────────────────────────────────────────── */
-  _spawnNextItem() {
-    const def        = EWASTE_DEFS[Math.floor(Math.random() * EWASTE_DEFS.length)];
-    this.currentItem = {
-      def,
-      x:         Math.round(this.canvas.width / 2),
-      y:         this._getItemSpawnY(),
-      pickTimer: this.pickFrames,
+  /* ── Resíduo da vez ─────────────────────────────────────────────── */
+  _proximoResiduo() {
+    const def = RESIDUOS[Math.floor(Math.random() * RESIDUOS.length)];
+    this.residuo = { def, queda: 0, x: 0, y: 0 };
+    this._posicionarResiduo();
+    this.voo  = null;
+    this.dica = null;
+    this.vez++;
+    this.naOnda++;
+    this._mudarEstado('caindo');
+
+    // Estado legível de fora do canvas: leitor de tela e testes sabem qual é
+    // o resíduo da vez sem enxergar o desenho.
+    this.raiz.dataset.vez  = String(this.vez);
+    this.raiz.dataset.item = def.id;
+    if (this.gameActive) this.hud.anunciar(`Resíduo: ${def.label}`);
+  }
+
+  _posicionarResiduo() {
+    const { inicioY, fimY } = this.geo;
+    this.residuo.x = this.W / 2;
+    this.residuo.y = inicioY + (fimY - inicioY) * this.residuo.queda;
+  }
+
+  _arremessar(indice) {
+    if (!this.gameActive || this.pausado || this.estado !== 'caindo') return;
+    const alvo = this.geo.coletores[indice];
+    const { x, y } = this.residuo;
+    this.voo = {
+      alvo,
+      inicio: { x, y },
+      controle: { x: (x + alvo.x) / 2, y: Math.min(y, alvo.y) - this.H * 0.12 },
+      fim: { x: alvo.x, y: alvo.y },
     };
-    this.state       = 'idle';
-    this.flyProgress = 0;
-    this.flyTarget   = null;
-  }
-
-  _updateHoveredBin() {
-    if (this.state !== 'idle') { this.hoveredBin = -1; return; }
-    const bins = this._getBinPositions();
-    this.hoveredBin = -1;
-    for (let i = 0; i < bins.length; i++) {
-      const b = bins[i];
-      if (Math.abs(this.mouseX - b.x) < b.w / 2 + 16 &&
-        Math.abs(this.mouseY - (b.y + b.h / 2)) < b.h / 2 + 16) {
-        this.hoveredBin = i;
-        break;
-      }
-    }
-  }
-
-  _handleClick() {
-    if (!this.gameActive || this.state !== 'idle' || this.hoveredBin < 0) return;
-    const bins   = this._getBinPositions();
-    const bin    = bins[this.hoveredBin];
-    const item   = this.currentItem;
-    const endY   = bin.y + bin.h / 2;
-    const ctrlX  = (item.x + bin.x) / 2 + (Math.random() - 0.5) * this.canvas.width * 0.12;
-    const ctrlY  = (item.y + endY)   / 2 - this.canvas.height * 0.12;
-
-    this.flyTarget = {
-      binIdx: this.hoveredBin,
-      binDef: bin.def,
-      startX: item.x,
-      startY: item.y,
-      endX:   bin.x,
-      endY,   ctrlX, ctrlY,
-    };
-    this.state       = 'flying';
-    this.flyProgress = 0;
-    this.totalItems++;
+    this.progressoVoo = 0;
+    this._mudarEstado('voando');
   }
 
   /* ── Update ─────────────────────────────────────────────────────── */
   update() {
     this.parts.update();
-    this.combo.tick();
-    this.missions.tick();
-    this._updateSmoke();
+    this._atualizarFumaca();
+    for (const f of this.flutuantes) {
+      if (!this.movimentoReduzido) f.y -= 0.8;
+      f.vida--;
+    }
+    this.flutuantes = this.flutuantes.filter((f) => f.vida > 0);
 
-    if (this.state === 'idle') {
-      if (!this.currentItem) return;
-      const item = this.currentItem;
-
-      // Queda gradual durante o estado idle
-      if (!this.inWaveBreak) {
-        item.y        += this.fallSpeed;
-        item.pickTimer--;
-      }
-
-      // Atualiza barra de pick-timer
-      const pct   = Math.max(0, item.pickTimer / this.pickFrames);
-      const color = pct > 0.5 ? '#7df0c8' : pct > 0.25 ? '#ffd600' : '#ff5252';
-      this.hud.setStyle('pickBar', 'width',      `${Math.round(pct * 100)}%`);
-      this.hud.setStyle('pickBar', 'background', color);
-
-      // Item chegou ao solo → miss
-      if (item.y >= this._getMissThreshold() || item.pickTimer <= 0) {
-        this._handleMiss();
-      }
-
-    } else if (this.state === 'flying') {
-      this.flyProgress += 1 / FLY_FRAMES;
-      if (this.flyProgress >= 1) {
-        this.flyProgress = 1;
-        this._evaluateThrow();
+    if (this.estado === 'caindo') {
+      this.residuo.queda += 1 / ONDAS[this.onda - 1].queda;
+      this._posicionarResiduo();
+      if (this.residuo.queda >= 1) this._caiuNoSolo();
+    } else if (this.estado === 'voando') {
+      this.progressoVoo += 1 / VOO_QUADROS;
+      if (this.progressoVoo >= 1) {
+        this._avaliar();
       } else {
-        const t  = this.flyTarget;
-        const pt = bezier2(this.flyProgress,
-          { x: t.startX, y: t.startY },
-          { x: t.ctrlX,  y: t.ctrlY  },
-          { x: t.endX,   y: t.endY   },
-        );
-        if (this.currentItem) { this.currentItem.x = pt.x; this.currentItem.y = pt.y; }
+        const ponto = bezier2(this.progressoVoo, this.voo.inicio, this.voo.controle, this.voo.fim);
+        this.residuo.x = ponto.x;
+        this.residuo.y = ponto.y;
       }
-
-    } else if (this.state === 'result' || this.state === 'missed') {
-      this.resultFrames--;
-      if (this.resultFrames <= 0) {
-        if (this.lives.isDepleted()) this.endGame(true);
-        else this._spawnNextItem();
-      }
+    } else if (this.estado === 'resultado') {
+      this.pausa--;
+      if (this.pausa <= 0) this._seguir();
+    } else if (this.estado === 'intervalo') {
+      this.intervalo--;
+      this.painel.barra.style.transform = `scaleX(${Math.max(0, this.intervalo / INTERVALO_QUADROS)})`;
+      if (this.intervalo <= 0) this._fecharIntervalo();
     }
   }
 
-  /* ── Avaliação ──────────────────────────────────────────────────── */
-  _evaluateThrow() {
-    const correct = this.currentItem.def.correctBin === this.flyTarget.binDef.id;
-    const bx      = this.flyTarget.endX;
-    const by      = this.flyTarget.endY;
+  // Depois do resultado: próximo resíduo, pausa entre ondas ou fim.
+  _seguir() {
+    if (this.naOnda < ITENS_POR_ONDA) { this._proximoResiduo(); return; }
+    if (this.onda >= ONDAS.length) { this._encerrar(); return; }
+    this._abrirIntervalo();
+  }
 
-    // Salva o bin correto antes de nullar currentItem
-    this.lastCorrectBinId = this.currentItem.def.correctBin;
-    const alert           = this.currentItem.def.toxicAlert;
+  _avaliar() {
+    const { def } = this.residuo;
+    const coletor = this.voo.alvo.def;
+    const { x, y } = this.voo.fim;
 
-    if (correct) {
+    if (def.coletor === coletor.id) {
       this.combo.increment();
-      const pts = this.score.add(10, true);
-      this.parts.spawnRadial(bx, by, '#7df0c8', 10, 2, 5, 3, 7);
-      this.parts.spawnFloat(bx, by, `+${pts} ✓`, '#7df0c8', 18);
-      if (alert) {
-        this.parts.spawnFloat(
-          this.canvas.width / 2, this.canvas.height * 0.42,
-          alert, '#a0d8ef', 11, -0.7,
-        );
-      }
-      this.missions.notifyCatch(true);
-      this.lastCorrect = true;
+      const pontos = this.score.add(PONTOS_ACERTO, true);
+      this.acertos++;
+      this.acertou = true;
+      if (!this.movimentoReduzido) this.parts.spawnRadial(x, y, '#7df0c8', 10, 2, 5, 3, 7);
+      this._flutuar(x, y - this.voo.alvo.lado * 0.6, `+${pontos}`, '#7df0c8');
+      this.hud.definir('combo', `×${this.combo.getMultiplier()}`);
+      this.faixa = { texto: `${def.label}: ${def.aviso}`, tipo: 'acerto' };
+      this.hud.anunciar(`Certo: ${def.label} vai no coletor de ${coletor.nome}. Mais ${pontos} pontos. ${def.aviso}`);
+      this._entrarEmResultado(PAUSA_ACERTO);
     } else {
-      const prev = this.combo.combo;
-      this.combo.breakCombo();
-      this.wrongCount++;
-      const dead = this.lives.lose();
-      this.missions.notifyCatch(false);
-      this.missions.notifyLifeLost();
-      this.parts.spawnRadial(bx, by, '#ff5252', 8, 2, 4, 3, 6);
-      const correctLabel = BIN_DEFS.find(b => b.id === this.lastCorrectBinId)?.label ?? '?';
-      this.parts.spawnFloat(bx, by,
-        prev > 1 ? '✗ combo perdido!' : `✗ vai em "${correctLabel}"!`,
-        '#ff5252', 15,
-      );
-      this.lastCorrect = false;
-      if (dead) {
-        this.state = 'result'; this.resultFrames = 20;
-        this.currentItem = null; return;
-      }
+      const certo = COLETORES.find((c) => c.id === def.coletor);
+      this.erros.push({ residuo: def.label, coletor: certo.nome, caiu: false });
+      this.dica = this.geo.coletores.find((c) => c.def.id === def.coletor);
+      if (!this.movimentoReduzido) this.parts.spawnRadial(x, y, '#ff5252', 8, 2, 4, 3, 6);
+      this.faixa = { texto: `${def.label} vai no coletor de ${certo.nome}.`, tipo: 'erro' };
+      this.hud.anunciar(`Errado. ${def.label} vai no coletor de ${certo.nome}, o ${certo.cor}.`);
+      this._perderVida();
     }
-
-    this.state        = 'result';
-    this.resultFrames = RESULT_FRAMES;
-    this.currentItem  = null;
-    this.hud.setStyle('pickBar', 'width', '100%');
-    this.hud.setStyle('pickBar', 'background', '#7df0c8');
   }
 
-  /** Item tocou o solo sem triagem. */
-  _handleMiss() {
-    const item = this.currentItem;
-    const cx   = item.x;
-    const cy   = this._getMissThreshold();
+  // O resíduo tocou o solo sem ser separado: é um erro como outro qualquer,
+  // e a dica é a do resíduo que caiu.
+  _caiuNoSolo() {
+    const { def } = this.residuo;
+    const certo = COLETORES.find((c) => c.id === def.coletor);
+    this.erros.push({ residuo: def.label, coletor: certo.nome, caiu: true });
+    this.voo  = null;
+    this.dica = this.geo.coletores.find((c) => c.def.id === def.coletor);
+    this._flutuar(this.W / 2, this.geo.solo - this.geo.tamanho * 0.8, 'Tocou o solo!', '#ffb74d');
+    this.faixa = { texto: `${def.label} tocou o solo. Ia no coletor de ${certo.nome}.`, tipo: 'erro' };
+    this.hud.anunciar(`${def.label} tocou o solo. Ia no coletor de ${certo.nome}, o ${certo.cor}.`);
+    this._perderVida();
+  }
 
+  _flutuar(x, y, texto, cor) {
+    this.flutuantes.push({ x, y, texto, cor, vida: 60 });
+  }
+
+  _perderVida() {
     this.combo.breakCombo();
-    this.missedCount++;
-    this.wrongCount++;
-    this.score.subtract(3);
-    const dead = this.lives.lose();
-    this.missions.notifyCatch(false);
-    this.missions.notifyLifeLost();
-    this.parts.spawnBurst(cx, cy, '#ff9800', 12, 0.15);
-    this.parts.spawnFloat(cx, cy, '💀 Item perdido! −vida', '#ff9800', 14);
-
-    this.state        = 'missed';
-    this.resultFrames = dead ? 20 : RESULT_FRAMES;
-    this.currentItem  = null;
-    this.hud.setStyle('pickBar', 'width', '0%');
+    this.hud.definir('combo', '×1');
+    this.acertou = false;
+    this.lives.lose();
+    this._entrarEmResultado(PAUSA_ERRO);
+    // Sem vidas, a derrota é na hora: nada mais corre depois disso.
+    if (this.lives.isDepleted()) {
+      this.draw();
+      this._encerrar();
+    }
   }
 
-  /* ── Fumaça industrial (fundo animado) ──────────────────────────── */
-  _updateSmoke() {
+  _entrarEmResultado(quadros) {
+    this.pausa   = quadros;
+    this.residuo = null;
+    this.hud.progresso(this.vez / TOTAL);
+    this._mudarEstado('resultado');
+  }
+
+  /* ── Pausa entre ondas ──────────────────────────────────────────── */
+  // Pausa de verdade: nada cai, nada conta e os coletores não respondem.
+  _abrirIntervalo() {
+    const fato = FATOS[(this.onda - 1) % FATOS.length];
+    this.intervalo = INTERVALO_QUADROS;
+    this.voo  = null;
+    this.dica = null;
+    this._mudarEstado('intervalo');
+    this.painel.titulo.textContent = `Onda ${this.onda} concluída. A próxima é mais rápida.`;
+    this.painel.fato.textContent = fato;
+    this.painel.barra.style.transform = 'scaleX(1)';
+    this.painel.caixa.hidden = false;
+    this.botoes.forEach((b) => b.setAttribute('aria-disabled', 'true'));
+    this.painel.continuar.focus({ preventScroll: true });
+    this.hud.anunciar(`Onda ${this.onda} concluída. ${fato}`);
+  }
+
+  _fecharIntervalo() {
+    if (!this.gameActive || this.pausado || this.estado !== 'intervalo') return;
+    const tinhaFoco = this.painel.caixa.contains(document.activeElement);
+    this.painel.caixa.hidden = true;
+    this.botoes.forEach((b) => b.removeAttribute('aria-disabled'));
+    if (tinhaFoco) this.container.focus?.({ preventScroll: true });
+
+    this.onda++;
+    this.naOnda = 0;
+    this.raiz.dataset.onda = String(this.onda);
+    this.hud.definir('onda', `${this.onda} de ${ONDAS.length}`);
+    this.faixa = { texto: `Onda ${this.onda} de ${ONDAS.length}: ${ONDAS[this.onda - 1].nome}.`, tipo: 'info' };
+    this.hud.anunciar(`Onda ${this.onda} de ${ONDAS.length}.`);
+    this._proximoResiduo();
+  }
+
+  /* ── Fumaça das chaminés (enfeite) ──────────────────────────────── */
+  _atualizarFumaca() {
+    if (this.movimentoReduzido) { this.fumaca.length = 0; return; }
+    const { horizonte } = this.geo;
     if (Math.random() < 0.15) {
-      this.smokeParticles.push({
-        x:     this.canvas.width * (0.20 + Math.random() * 0.60),
-        y:     this.canvas.height * 0.36,
-        vx:    (Math.random() - 0.5) * 0.5,
-        vy:    -(0.35 + Math.random() * 0.5),
-        r:     4 + Math.random() * 6,
-        alpha: 0.30 + Math.random() * 0.20,
+      this.fumaca.push({
+        x: this.W * (0.2 + Math.random() * 0.6),
+        y: horizonte - this.H * 0.06,
+        vx: (Math.random() - 0.5) * 0.5,
+        vy: -(0.35 + Math.random() * 0.5),
+        r: 4 + Math.random() * 6,
+        alpha: 0.3 + Math.random() * 0.2,
       });
     }
-    for (const p of this.smokeParticles) {
+    for (const p of this.fumaca) {
       p.x += p.vx; p.y += p.vy; p.r += 0.18; p.alpha -= 0.005;
     }
-    this.smokeParticles = this.smokeParticles.filter(p => p.alpha > 0 && p.y > 0);
+    this.fumaca = this.fumaca.filter((p) => p.alpha > 0 && p.y > 0);
   }
 
-  /* ── Draw: fundo industrial cacheado ────────────────────────────── */
-  _drawBackground(ctx) {
-    const W = this.canvas.width;
-    const H = this.canvas.height;
+  /* ── Desenho ────────────────────────────────────────────────────── */
 
-    if (!this.bgCache || this.bgCacheW !== W) {
-      const oc = new OffscreenCanvas(W, H);
-      const c  = oc.getContext('2d');
+  // Céu poluído, chaminés, a mata e o solo não mudam: são desenhados uma vez
+  // e guardados.
+  _desenharFundo(ctx) {
+    const { W, H } = this;
+    const { horizonte, solo, faixa } = this.geo;
 
-      // Céu noturno poluído
-      const sky = c.createLinearGradient(0, 0, 0, H * 0.55);
-      sky.addColorStop(0, '#060e06');
-      sky.addColorStop(0.6, '#0a1a0a');
-      sky.addColorStop(1, '#122212');
-      c.fillStyle = sky; c.fillRect(0, 0, W, H);
+    if (!this.fundo) {
+      const tela = document.createElement('canvas');
+      tela.width  = Math.round(W * this._dpr);
+      tela.height = Math.round(H * this._dpr);
+      const c = tela.getContext('2d');
+      c.scale(this._dpr, this._dpr);
 
-      // Chaminés industriais
-      c.fillStyle = '#1a1a1a';
-      for (const [px, pw, ph] of [
-        [W*0.20, W*0.040, H*0.25],
-        [W*0.35, W*0.030, H*0.20],
-        [W*0.60, W*0.040, H*0.22],
-        [W*0.76, W*0.032, H*0.28],
-      ]) {
-        c.fillRect(px - pw / 2, H * 0.38 - ph, pw, ph);
+      // Fim de tarde com fumaça: o céu esquenta perto do horizonte.
+      const ceu = c.createLinearGradient(0, 0, 0, horizonte);
+      ceu.addColorStop(0, '#0b2230');
+      ceu.addColorStop(0.5, '#1c4a45');
+      ceu.addColorStop(0.82, '#7a5a2a');
+      ceu.addColorStop(1, '#c9772a');
+      c.fillStyle = ceu;
+      c.fillRect(0, 0, W, H);
+
+      const alturaCeu = horizonte - faixa;
+
+      // Sol baixo, atrás da fumaça
+      const sol = c.createRadialGradient(W * 0.72, horizonte, 0, W * 0.72, horizonte, alturaCeu * 0.9);
+      sol.addColorStop(0, 'rgba(255, 196, 110, 0.75)');
+      sol.addColorStop(0.35, 'rgba(255, 150, 70, 0.28)');
+      sol.addColorStop(1, 'rgba(255, 150, 70, 0)');
+      c.fillStyle = sol;
+      c.fillRect(0, 0, W, horizonte);
+
+      // Chaminés industriais, com a boca acesa
+      for (const [px, pw, ph] of [[0.2, 0.04, 0.5], [0.35, 0.03, 0.4], [0.6, 0.04, 0.45], [0.76, 0.032, 0.56]]) {
+        const largura = Math.max(10, W * pw);
+        const topo = horizonte - alturaCeu * ph;
+        c.fillStyle = '#16211f';
+        c.fillRect(W * px - largura / 2, topo, largura, alturaCeu * ph);
+        c.fillStyle = '#e0752a';
+        c.fillRect(W * px - largura / 2, topo, largura, Math.max(3, alturaCeu * 0.02));
       }
 
-      // Floresta da Bacia do Congo (silhueta escura)
-      c.fillStyle = '#0d1f0d';
-      for (let tx = 0; tx < W; tx += Math.round(W * 0.042)) {
-        const th = H * (0.08 + Math.random() * 0.10);
-        const tw = W * (0.026 + Math.random() * 0.018);
-        c.beginPath();
-        c.moveTo(tx + tw / 2, H * 0.38 - th);
-        c.lineTo(tx,          H * 0.38);
-        c.lineTo(tx + tw,     H * 0.38);
-        c.closePath(); c.fill();
+      // Mata da Bacia do Congo em duas camadas. Sequência fixa, para ela não
+      // mudar de forma quando a tela muda de tamanho.
+      const passo = Math.max(14, W * 0.042);
+      for (const [cor, deslocamento, escala] of [['#1d5140', passo / 2, 1.25], ['#0f2f24', 0, 1]]) {
+        c.fillStyle = cor;
+        for (let i = 0, tx = -deslocamento; tx < W; i++, tx += passo) {
+          const th = alturaCeu * escala * (0.16 + ((i * 37) % 10) / 50);
+          const tw = passo * (0.9 + ((i * 53) % 10) / 22);
+          c.beginPath();
+          c.moveTo(tx + tw / 2, horizonte - th);
+          c.quadraticCurveTo(tx + tw * 1.02, horizonte - th * 0.35, tx + tw, horizonte);
+          c.lineTo(tx, horizonte);
+          c.quadraticCurveTo(tx - tw * 0.02, horizonte - th * 0.35, tx + tw / 2, horizonte - th);
+          c.closePath();
+          c.fill();
+        }
       }
 
-      // Solo / lama
-      const ground = c.createLinearGradient(0, H * 0.38, 0, H);
-      ground.addColorStop(0, '#1a2f1a');
-      ground.addColorStop(1, '#0d1a0d');
-      c.fillStyle = ground; c.fillRect(0, H * 0.38, W, H * 0.62);
+      // Solo de terra batida
+      const chao = c.createLinearGradient(0, horizonte, 0, H);
+      chao.addColorStop(0, '#3a3a22');
+      chao.addColorStop(0.5, '#2a2616');
+      chao.addColorStop(1, '#16130b');
+      c.fillStyle = chao;
+      c.fillRect(0, horizonte, W, H - horizonte);
 
-      // Reflexo alaranjado do resíduo eletrônico
-      c.globalAlpha = 0.07; c.fillStyle = '#ff6600';
-      c.fillRect(0, H * 0.55, W, H * 0.45); c.globalAlpha = 1;
+      // Reflexo do fim de tarde no chão
+      const reflexo = c.createLinearGradient(0, horizonte, 0, solo);
+      reflexo.addColorStop(0, 'rgba(255, 150, 70, 0.22)');
+      reflexo.addColorStop(1, 'rgba(255, 150, 70, 0)');
+      c.fillStyle = reflexo;
+      c.fillRect(0, horizonte, W, solo - horizonte);
 
-      this.bgCache = oc; this.bgCacheW = W;
+      // A linha do solo: onde o resíduo que ninguém separa vai parar.
+      c.strokeStyle = 'rgba(255, 183, 77, 0.45)';
+      c.lineWidth = 2;
+      c.setLineDash([10, 8]);
+      c.beginPath();
+      c.moveTo(0, solo);
+      c.lineTo(W, solo);
+      c.stroke();
+      c.setLineDash([]);
+
+      // Faixa do aviso, no alto
+      c.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      c.fillRect(0, 0, W, faixa);
+
+      this.fundo = tela;
     }
-    ctx.drawImage(this.bgCache, 0, 0);
+    ctx.drawImage(this.fundo, 0, 0, W, H);
 
-    // Fumaça animada
-    for (const p of this.smokeParticles) {
+    if (this.fumaca.length) {
       ctx.save();
-      ctx.globalAlpha = p.alpha;
-      ctx.fillStyle   = '#3d4a3d';
+      ctx.fillStyle = '#5f6b63';
+      for (const p of this.fumaca) {
+        ctx.globalAlpha = p.alpha;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  _desenharFaixa(ctx) {
+    const { faixa, textoFaixa } = this.geo;
+    const { texto, tipo } = this.faixa;
+    const marca = tipo === 'acerto' ? '✓ ' : tipo === 'erro' ? '✗ ' : '';
+    ctx.save();
+    ctx.font = `700 ${textoFaixa}px ${FONTE}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = tipo === 'acerto' ? '#a7f3d0' : tipo === 'erro' ? '#ffcc80' : '#e0f2e9';
+    let tamanho = textoFaixa;
+    let linhas = quebrarLinhas(ctx, marca + texto, this.W - 24);
+    // Texto que não cabe em duas linhas encolhe, até o mínimo de 12 px.
+    while (linhas.length > 2 && tamanho > 12) {
+      tamanho--;
+      ctx.font = `700 ${tamanho}px ${FONTE}`;
+      linhas = quebrarLinhas(ctx, marca + texto, this.W - 16);
+    }
+    const altura = tamanho * 1.2;
+    const topo = faixa / 2 - (altura * (linhas.length - 1)) / 2;
+    linhas.forEach((linha, i) => ctx.fillText(linha, this.W / 2, topo + altura * i));
+    ctx.restore();
+  }
+
+  _desenharColetores(ctx) {
+    const { coletores, rotulo } = this.geo;
+    const ativos = this.estado === 'caindo';
+    coletores.forEach((c, i) => {
+      const emFoco = this.emFoco === i && ativos;
+      const lado = c.lado * (emFoco ? 1.08 : 1);
+      ctx.save();
+      if (!ativos && this.estado === 'intervalo') ctx.globalAlpha = 0.45;
+      if (emFoco) { ctx.shadowColor = c.def.brilho; ctx.shadowBlur = 22; }
+      const img = this._imagem(c.def.src);
+      if (img) ctx.drawImage(img, c.x - lado / 2, c.y - lado / 2, lado, lado);
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = emFoco ? '#ffffff' : '#d7f0e0';
+      ctx.font = `700 ${rotulo}px ${FONTE}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(c.def.label, c.x, c.y + c.lado / 2 + 3);
+
+      // Número da tecla, no canto de cima do coletor
+      const r = Math.max(9, rotulo * 0.62);
+      const bx = Math.max(c.celula.x + r + 2, c.x - c.lado / 2 - r * 0.4);
+      const by = c.y - c.lado / 2 + r;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
       ctx.beginPath();
-      ctx.arc(Math.round(p.x), Math.round(p.y), Math.round(p.r), 0, Math.PI * 2);
+      ctx.arc(bx, by, r, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `700 ${Math.max(12, Math.round(r * 1.2))}px ${FONTE}`;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1), bx, by + 1);
       ctx.restore();
-    }
-  }
-
-  /* ── Draw: lixeiras ─────────────────────────────────────────────── */
-  _drawBins(ctx) {
-    const bins = this._getBinPositions();
-    for (let i = 0; i < bins.length; i++) {
-      const b       = bins[i];
-      const hovered = this.hoveredBin === i && this.state === 'idle';
-      const scale   = hovered ? 1.10 : 1;
-
-      ctx.save();
-      ctx.translate(b.x, b.y + b.h / 2);
-      ctx.scale(scale, scale);
-      if (hovered) { ctx.shadowColor = b.def.hoverColor; ctx.shadowBlur = 22; }
-
-      this._drawBinSprite(ctx, b.def, 0, 0, b.w, b.h);
-
-      ctx.shadowBlur   = 0;
-      ctx.globalAlpha  = hovered ? 1 : 0.72;
-      ctx.fillStyle    = hovered ? '#ffffff' : '#88c8a0';
-      ctx.font         = `bold ${Math.round(this.canvas.width * 0.021)}px sans-serif`;
-      ctx.textAlign    = 'center'; ctx.textBaseline = 'top';
-      ctx.fillText(b.def.label, 0, b.h / 2 + 4);
-      ctx.restore();
-    }
-  }
-
-  /* ── Draw: item de resíduo eletrônico ───────────────────────────── */
-  _drawCurrentItem(ctx) {
-    if (!this.currentItem) return;
-    const it  = this.currentItem;
-    const SZ  = Math.round(this.canvas.width * 0.10);
-
-    ctx.save();
-    ctx.translate(Math.round(it.x), Math.round(it.y));
-
-    // Rotação leve durante a queda
-    if (this.state === 'idle') {
-      ctx.rotate(Math.sin(Date.now() * 0.0012) * 0.10);
-    } else if (this.state === 'flying') {
-      ctx.rotate(this.flyProgress * Math.PI * 4);
-    }
-
-    // Pulso vermelho quando tempo quase acabou
-    if (this.state === 'idle' && it.pickTimer < this.pickFrames * 0.25) {
-      ctx.globalAlpha = 0.6 + Math.sin(Date.now() * 0.014) * 0.4;
-    }
-
-    this._drawSprite(ctx, it.def, 0, 0, SZ, SZ);
-    ctx.restore();
-
-    // Seta de urgência
-    if (this.state === 'idle' && it.pickTimer < this.pickFrames * 0.25) {
-      ctx.save();
-      ctx.globalAlpha  = 0.55 + Math.sin(Date.now() * 0.020) * 0.4;
-      ctx.fillStyle    = '#ff5252';
-      ctx.font         = `${Math.round(this.canvas.width * 0.032)}px sans-serif`;
-      ctx.textAlign    = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('⬇', it.x, it.y + SZ / 2 + 14);
-      ctx.restore();
-    }
-
-    // Label do item
-    if (this.state === 'idle') {
-      ctx.save();
-      ctx.shadowColor = '#000'; ctx.shadowBlur = 5;
-      ctx.fillStyle   = '#c8f0c8';
-      ctx.font        = `bold ${Math.round(this.canvas.width * 0.026)}px sans-serif`;
-      ctx.textAlign   = 'center'; ctx.textBaseline = 'top';
-      ctx.fillText(it.def.label, it.x, Math.round(it.y + SZ / 2 + 6));
-      ctx.restore();
-    }
-  }
-
-  /* ── Draw: marca ✓ / ✗ ─────────────────────────────────────────── */
-  _drawResultMark(ctx) {
-    if ((this.state !== 'result' && this.state !== 'missed') || !this.flyTarget) return;
-    ctx.save();
-    ctx.globalAlpha  = Math.min(1, this.resultFrames / 20);
-    ctx.font         = `bold ${Math.round(this.canvas.width * 0.07)}px sans-serif`;
-    ctx.textAlign    = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle    = this.lastCorrect ? '#7df0c8' : '#ff5252';
-    ctx.fillText(this.lastCorrect ? '✓' : '✗', this.flyTarget.endX, this.flyTarget.endY);
-    ctx.restore();
-  }
-
-  /* ── Draw: highlight na lixeira CORRETA após erro ───────────────── */
-  _drawCorrectBinHint(ctx) {
-    if ((this.state !== 'result' && this.state !== 'missed') || this.lastCorrect || !this.lastCorrectBinId) return;
-    const bins       = this._getBinPositions();
-    const correctBin = bins.find(b => b.def.id === this.lastCorrectBinId);
-    if (!correctBin) return;
-
-    const alpha = (this.resultFrames / RESULT_FRAMES) * 0.85;
-    const pulse  = 1 + Math.sin(Date.now() * 0.015) * 0.06;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.strokeStyle = '#7df0c8';
-    ctx.lineWidth   = 3;
-    ctx.shadowColor = '#7df0c8';
-    ctx.shadowBlur  = 12;
-    ctx.beginPath();
-    ctx.roundRect(
-      correctBin.x - (correctBin.w * pulse) / 2 - 6,
-      correctBin.y - 6,
-      correctBin.w * pulse + 12,
-      correctBin.h + 12,
-      8,
-    );
-    ctx.stroke();
-    ctx.shadowBlur   = 0;
-    ctx.fillStyle    = '#7df0c8';
-    ctx.font         = `bold ${Math.round(this.canvas.width * 0.030)}px sans-serif`;
-    ctx.textAlign    = 'center'; ctx.textBaseline = 'bottom';
-    ctx.fillText('👆', correctBin.x, correctBin.y - 2);
-    ctx.font         = `${Math.round(this.canvas.width * 0.019)}px sans-serif`;
-    ctx.textBaseline = 'top';
-    ctx.fillText(`→ "${correctBin.def.label}"`, correctBin.x, correctBin.y + correctBin.h + 14);
-    ctx.restore();
-  }
-
-  /* ── Draw: pausa entre ondas + fato educativo ───────────────────── */
-  _drawWaveBreakOverlay(ctx) {
-    if (!this.inWaveBreak) return;
-    const W    = this.canvas.width;
-    const H    = this.canvas.height;
-    const prog = this.waves.breakProgress;
-    const secs = this.waves.breakSecondsLeft;
-    const fact = EWASTE_FACTS[this.factIndex % EWASTE_FACTS.length];
-
-    ctx.save();
-    ctx.globalAlpha = 0.55;
-    ctx.fillStyle   = '#000';
-    ctx.fillRect(0, H * 0.25, W, H * 0.50);
-    ctx.globalAlpha = 1;
-
-    ctx.fillStyle    = '#4dd0e1';
-    ctx.font         = `bold ${Math.round(W * 0.034)}px sans-serif`;
-    ctx.textAlign    = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(`⏳ Próxima onda em ${secs}s…`, W / 2, H * 0.35);
-
-    // Fato educativo com quebra de linha automática
-    ctx.fillStyle    = '#a8e0c8';
-    ctx.font         = `${Math.round(W * 0.021)}px sans-serif`;
-    const words = fact.split(' ');
-    let line  = '';
-    let lineY = H * 0.43;
-    const maxW = W * 0.80;
-    for (const word of words) {
-      const test = line + (line ? ' ' : '') + word;
-      if (ctx.measureText(test).width > maxW && line) {
-        ctx.fillText(line, W / 2, lineY);
-        line  = word;
-        lineY += Math.round(W * 0.028);
-      } else {
-        line = test;
-      }
-    }
-    if (line) ctx.fillText(line, W / 2, lineY);
-
-    // Barra de progresso da pausa
-    const bw = W * 0.42, bh = 6;
-    const bx = (W - bw) / 2, by = H * 0.62;
-    ctx.fillStyle = 'rgba(255,255,255,0.10)';
-    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 3); ctx.fill();
-    ctx.fillStyle = '#4dd0e1';
-    ctx.beginPath(); ctx.roundRect(bx, by, bw * prog, bh, 3); ctx.fill();
-    ctx.restore();
-  }
-
-  /* ── Draw: frame completo ───────────────────────────────────────── */
-  draw() {
-    const ctx = this.ctx;
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    this._drawBackground(ctx);
-    this._drawBins(ctx);
-    this._drawCurrentItem(ctx);
-    this._drawResultMark(ctx);
-    this._drawCorrectBinHint(ctx);
-    this._drawWaveBreakOverlay(ctx);
-    this.parts.draw(ctx);
-  }
-
-  /* ── Fim de jogo ────────────────────────────────────────────────── */
-  endGame(byHearts = false) {
-    if (!this.gameActive) return;
-    this.gameActive = false;
-    this.timer.stop();
-    this.waves.stop();
-    this.stopLoop();
-    this._clearAllTimers();
-    this._dimCanvas(0.72);
-
-    const sorted      = this.totalItems - this.wrongCount;
-    const accuracy    = this.totalItems > 0
-      ? Math.round((sorted / this.totalItems) * 100) : 0;
-    const success     = !byHearts && this.score.score >= WIN_SCORE;
-    const isNewRecord = this.score.saveRecord();
-    if (success) this._store.setBool('completed', true);
-
-    const wrapper = this.container.querySelector('.m2-wrap');
-    const overlay = GameOverlay.show(wrapper, {
-      title:      byHearts ? '💀 Os resíduos eletrônicos venceram desta vez!' : success ? '♻️ Congo mais seguro!' : '☣️ Contaminação ainda em curso...',
-      titleColor: success ? '#7df0c8' : '#ff6b6b',
-      rows: [
-        GameOverlay.scoreRow(this.score.score),
-        GameOverlay.comboRow(this.combo.maxCombo),
-        { html: `<div style="color:#c0e8c0;font-size:0.88rem;">Triados corretamente: <strong style="color:#ffd600">${accuracy}% (${sorted}/${this.totalItems})</strong></div>` },
-        { html: success
-          ? `<div style="color:#7df0c8;font-size:0.82rem;">🌿 Boa triagem evita mercúrio e chumbo no Congo!</div>`
-          : `<div style="color:#ff9080;font-size:0.82rem;">☣️ 62 milhões de toneladas de resíduos eletrônicos geradas em 2022 (GEM 2024).</div>` },
-      ],
-      badges: [
-        GameOverlay.recordBadge(isNewRecord && this.score.score > 0),
-        GameOverlay.prevRecordBadge(this.score.bestScore, isNewRecord),
-      ],
-      buttons: [
-        GameOverlay.replayButton('m2-btn-replay',
-          byHearts ? '🔁 Tentar Novamente' : '🔄 Jogar Novamente',
-          () => { GameOverlay.dismiss(overlay); this.restartGame(); },
-        ),
-        GameOverlay.continueButton('m2-btn-continue',
-          success,
-          () => {
-            GameOverlay.dismiss(overlay);
-            this.finishGame(success, this.score.score);
-          },
-        ),
-      ],
-      footer: !success && !this._store.getBool('completed')
-        ? `Atinja ${WIN_SCORE} pts para desbloquear a próxima missão` : '',
     });
   }
 
-  /* ── Reinício ───────────────────────────────────────────────────── */
-  restartGame() {
-    this._clearAllTimers();
-    this.timer.stop();
-    this.waves.stop();
+  _desenharResiduo(ctx) {
+    if (!this.residuo) return;
+    const { tamanho, texto } = this.geo;
+    const r = this.residuo;
+    const caindo = this.estado === 'caindo';
+    const img = this._imagem(r.def.src);
+    const reduzido = this.movimentoReduzido;
+
+    ctx.save();
+    ctx.translate(r.x, r.y);
+    if (caindo && !reduzido) ctx.rotate(Math.sin(r.queda * 18) * 0.1);
+    if (this.estado === 'voando') {
+      const escala = 1 - this.progressoVoo * 0.45;
+      ctx.scale(escala, escala);
+      if (!reduzido) ctx.rotate(this.progressoVoo * Math.PI * 2);
+    }
+    if (img) ctx.drawImage(img, -tamanho / 2, -tamanho / 2, tamanho, tamanho);
+    ctx.restore();
+
+    if (!caindo) return;
+
+    // Nome do resíduo, acima dele. Perto do solo o nome fica laranja e ganha
+    // uma seta, para o aviso não depender só da cor.
+    const perto = r.queda > 0.75;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+    ctx.shadowBlur = 5;
+    ctx.fillStyle = perto ? '#ffb74d' : '#ffffff';
+    ctx.font = `700 ${texto}px ${FONTE}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(perto ? `${r.def.label} ↓` : r.def.label, r.x, r.y - tamanho / 2 - 4);
+    ctx.restore();
+  }
+
+  _desenharResultado(ctx) {
+    if (this.estado !== 'resultado') return;
+    const alfa = Math.min(1, this.pausa / 20);
+
+    if (this.voo) {
+      ctx.save();
+      ctx.globalAlpha = alfa;
+      ctx.font = `800 ${Math.round(this.voo.alvo.lado * 0.6)}px ${FONTE}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = this.acertou ? '#7df0c8' : '#ff5252';
+      ctx.fillText(this.acertou ? '✓' : '✗', this.voo.fim.x, this.voo.fim.y);
+      ctx.restore();
+    }
+
+    // No erro, o coletor certo ganha um contorno; o nome dele está na faixa.
+    if (this.dica) {
+      const d = this.dica.celula;
+      ctx.save();
+      ctx.globalAlpha = alfa;
+      ctx.strokeStyle = '#7df0c8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.rect(d.x + 3, d.y + 1, d.w - 6, d.h - 3);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  draw() {
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, this.W, this.H);
+    this._desenharFundo(ctx);
+    this._desenharFaixa(ctx);
+    this._desenharColetores(ctx);
+    this._desenharResiduo(ctx);
+    this._desenharResultado(ctx);
+    this.parts.draw(ctx);
+    this._desenharFlutuantes(ctx);
+  }
+
+  _desenharFlutuantes(ctx) {
+    if (!this.flutuantes.length) return;
+    ctx.save();
+    ctx.font = `800 ${this.geo.texto + 2}px ${FONTE}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+    ctx.shadowBlur = 4;
+    for (const f of this.flutuantes) {
+      ctx.globalAlpha = Math.min(1, f.vida / 20);
+      ctx.fillStyle = f.cor;
+      ctx.fillText(f.texto, f.x, f.y);
+    }
+    ctx.restore();
+  }
+
+  /* ── Fim de partida ─────────────────────────────────────────────── */
+
+  // A base pede um endGame(); aqui ele é o mesmo fechamento de sempre.
+  endGame() { this._encerrar(); }
+
+  _encerrar() {
+    if (!this.gameActive) return;
+    this.gameActive = false;
     this.stopLoop();
+    this._mudarEstado('fim');
+    this.painel.caixa.hidden = true;
 
-    this.state            = 'idle';
-    this.currentItem      = null;
-    this.flyProgress      = 0;
-    this.resultFrames     = 0;
-    this.flyTarget        = null;
-    this.lastCorrectBinId = null;
-    this.hoveredBin       = -1;
-    this.totalItems       = 0;
-    this.wrongCount       = 0;
-    this.missedCount      = 0;
-    this.fallSpeed        = WAVE_DEFS[0].fallSpeed;
-    this.pickFrames       = WAVE_DEFS[0].pickFrames;
-    this.inWaveBreak      = false;
-    this.smokeParticles   = [];
-    this.bgCache          = null;
-    this.factIndex        = Math.floor(Math.random() * EWASTE_FACTS.length);
-    this.isReplay         = true;
+    const pontos   = this.score.score;
+    const semVidas = this.lives.isDepleted();
+    const venceu   = !semVidas;
+    const recorde  = this.score.saveRecord() && pontos > 0;
+    if (venceu) this._store.setBool('completed', true);
 
-    this.score.reset();
-    this.combo.reset();
-    this.lives.reset();
-    this.parts.clear();
-    this.timer.reset();
-    this.waves.reset();
-    this.missions.reset();
+    const separados = this.acertos + this.erros.length;
+    const maiorMultiplicador = this.combo.maxCombo >= 6 ? 3 : this.combo.maxCombo >= 3 ? 2 : 1;
+    this.finishGame(venceu, pontos, {
+      titulo: venceu ? 'Congo mais seguro!' : 'As vidas acabaram.',
+      numeros: [
+        ['Pontos', pontos],
+        ['Acertos', `${this.acertos} de ${separados}`],
+        ['Onda', `${this.onda} de ${ONDAS.length}`],
+        ['Maior combo', `×${maiorMultiplicador}`],
+      ],
+      consequencia: this._consequencia(),
+      recorde,
+    });
+  }
 
-    this.hud.setText('score', 0);
-    this.hud.setText('combo', '—');
-    this.hud.setStyle('combo', 'color', '#ffd600');
-    this.hud.setText('wave', 'Onda 1: Devagar');
-    this.hud.setVisible('bestWrap', this.score.bestScore > 0);
-    this.hud.setText('best', this.score.bestScore);
-    this.hud.setStyle('pickBar', 'width', '100%');
-    this.hud.setStyle('pickBar', 'background', '#7df0c8');
-
-    this.gameActive = true;
-    this._spawnNextItem();
-    this.timer.start();
-    this.missions.start();
-    this.waves.start();
-    this.gameLoop();
+  // O que as escolhas desta partida significaram, em uma ou duas frases.
+  _consequencia() {
+    const frases = [];
+    if (this.acertos > 0) {
+      frases.push(this.acertos === 1
+        ? '1 resíduo foi para o coletor certo e não ficou no solo.'
+        : `${this.acertos} resíduos foram para o coletor certo e não ficaram no solo.`);
+    }
+    const caidos = this.erros.filter((e) => e.caiu).length;
+    if (caidos > 0) {
+      frases.push(caidos === 1 ? '1 tocou o solo sem ser separado.' : `${caidos} tocaram o solo sem ser separados.`);
+    }
+    // Até três resíduos diferentes, para lembrar onde cada um vai.
+    const lembretes = [...new Map(this.erros.map((e) => [e.residuo, e])).values()].slice(0, 3)
+      .map((e) => `${e.residuo.toLowerCase()} vai no coletor de ${e.coletor}`);
+    if (lembretes.length) frases.push(`Para lembrar: ${lembretes.join('; ')}.`);
+    return frases.join(' ');
   }
 }

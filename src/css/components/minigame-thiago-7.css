@@ -1,328 +1,404 @@
-/* Missão 7: Grande Barreira de Coral (thiago/modulo7.js). Classes com prefixo .thiago-7- */
+/* Missão 7: Grande Barreira de Coral (thiago/modulo7.js). Classes com prefixo .m7- */
 
-/* Isolamento do layout e Área Jogável Ampliada (Ainda maior) */
-.minigame-container.active:has(.thiago-7-container) .mg-grid {
-  display: block !important;
-  max-width: 1200px; /* Aumentado (antes era 1100px) */
-  width: 95%;
-  height: 720px; /* Aumentado (antes era 650px) */
+.m7-jogo {
+  --saude: 1;
+  color: #fff;
+  user-select: none;
+  -webkit-user-select: none;
   background: #001a33;
-  border-radius: 12px;
-  position: relative;
-  overflow: visible; /* Mantém o botão de sair flutuando do lado de fora */
-  margin: 10px auto;
-  border: 3px solid #4ade80;
-  box-shadow: 0 0 40px rgba(0, 0, 0, 0.8), inset 0 0 50px rgba(0, 150, 255, 0.2);
 }
 
-/* 2. NOVO FUNDO DE MAR 100% CSS (SEM A IMAGEM JPG) */
-.thiago-7-container {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  /* Água profunda: Luz do sol batendo de cima e sumindo na escuridão do fundo */
+/* Água funda, com a luz do sol vindo de cima. O campo e o recife dividem a
+   área: deitado, lado a lado; de pé, um em cima do outro. */
+.m7-area {
+  display: flex;
+  flex-direction: row;
   background:
     radial-gradient(circle at 50% 0%, rgba(0, 220, 255, 0.25) 0%, transparent 60%),
     linear-gradient(to bottom, #000b18 0%, #002b5e 40%, #005582 80%, #0e4050 100%);
-  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 24 24' fill='%234ade80'><path d='M3 6l3 18h12l3-18h-18zm19-4v2h-20v-2h5.711c.9 0 1.631-1.099 1.631-2h5.316c0 .901.73 2 1.631 2h5.711z'/><path d='M12 18l-3-3h2v-4h2v4h2l-3 3z' fill='white'/></svg>") 16 16, auto;
 }
 
-.thiago-7-container::before {
+.m7-jogo[data-fluxo="vertical"] .m7-area {
+  flex-direction: column;
+}
+
+/* ── Fundo ──────────────────────────────────────────────────────────── */
+
+.m7-decor {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.m7-raios {
+  position: absolute;
+  inset: 0 -10%;
+  background: repeating-linear-gradient(105deg, transparent, transparent 8%, rgba(255, 255, 255, 0.04) 10%, transparent 12%);
+  filter: blur(15px);
+  animation: m7-raios 25s linear infinite alternate;
+}
+
+@keyframes m7-raios {
+  from { transform: translateX(-5%); }
+  to   { transform: translateX(5%); }
+}
+
+/* Dunas de areia no fundo */
+.m7-areia::before,
+.m7-areia::after {
   content: '';
   position: absolute;
-  bottom: -40px;
+  bottom: -6%;
+  border-radius: 50% 50% 0 0;
+}
+
+.m7-areia::before {
   left: -10%;
   width: 70%;
-  height: 150px;
-  /* Areia com sombreamento interno para dar profundidade */
+  height: 18%;
   background: radial-gradient(ellipse at center, #6b6140 0%, #4a422a 100%);
-  border-radius: 50% 50% 0 0;
-  box-shadow: inset 0 20px 30px rgba(0,0,0,0.4);
-  z-index: 1; /* Fica no fundo, atrás dos corais e dos resíduos */
+  box-shadow: inset 0 20px 30px rgba(0, 0, 0, 0.4);
 }
 
-.thiago-7-container::after {
-  content: '';
-  position: absolute;
-  bottom: -50px;
+.m7-areia::after {
   right: -10%;
   width: 80%;
-  height: 180px;
-  /* Duna da direita um pouco mais clara/alta */
+  height: 22%;
   background: radial-gradient(ellipse at center, #786d4a 0%, #5c5438 100%);
-  border-radius: 50% 50% 0 0;
-  box-shadow: inset 0 20px 30px rgba(0,0,0,0.3);
-  z-index: 1;
+  box-shadow: inset 0 20px 30px rgba(0, 0, 0, 0.3);
 }
-/* 2. ZONA DE HITBOX (Mantém a linha pontilhada) */
-.thiago-7-corals-zone {
+
+.m7-neve {
   position: absolute;
-  right: 0;
-  top: 0;
-  width: 110px;
-  height: 100%;
-  background: linear-gradient(to left, rgba(255, 65, 108, 0.15), transparent);
-  border-left: 2px dashed rgba(255, 65, 108, 0.6);
-  z-index: 10;
-  pointer-events: none;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+  animation: m7-neve var(--d) linear infinite;
 }
 
-/* 3. BARREIRA DE CORAIS GIGANTES E POROSOS (Vazam da linha) */
-.thiago-7-coral-art {
+@keyframes m7-neve {
+  from { transform: translate(0, 0); }
+  to   { transform: translate(var(--tx), calc(var(--altura, 600px) * 1.3)); }
+}
+
+.m7-bolha {
   position: absolute;
-  bottom: -20px;
-  border-radius: 40px 40px 10px 10px;
-  /* Textura de poros mais fortes e visíveis */
-  background-image: radial-gradient(rgba(0,0,0,0.5) 4px, transparent 5px);
-  background-size: 15px 15px;
-  z-index: 15;
-  transform-origin: bottom center;
-  box-shadow: inset -15px -15px 30px rgba(0,0,0,0.6);
-}
-
-/* Coral Principal Gigante */
-.thiago-7-coral-art.c1 {
-  right: -10px; height: 400px; width: 90px;
-  background-color: #ff416c;
-  animation: coralSway 6s ease-in-out infinite alternate;
-}
-/* Coral Roxo Vazando para a esquerda */
-.thiago-7-coral-art.c2 {
-  right: 50px; height: 320px; width: 70px;
-  background-color: #9b59b6;
-  animation: coralSway 5s ease-in-out infinite alternate-reverse;
-  z-index: 14;
-}
-/* Coral Laranja mais à frente */
-.thiago-7-coral-art.c3 {
-  right: 90px; height: 240px; width: 80px;
-  background-color: #ff4b2b;
-  animation: coralSway 4s ease-in-out infinite alternate;
-}
-/* Coral Rosa invadindo a área jogável */
-.thiago-7-coral-art.c4 {
-  right: 140px; height: 180px; width: 60px;
-  background-color: #e84393;
-  animation: coralSway 5.5s ease-in-out infinite alternate-reverse;
-  z-index: 16;
-}
-/* Coral menor e mais escuro ao fundo */
-.thiago-7-coral-art.c5 {
-  right: 180px; height: 120px; width: 50px;
-  background-color: #8e44ad;
-  animation: coralSway 4.5s ease-in-out infinite alternate;
-  z-index: 13;
-}
-
-@keyframes coralSway {
-  0% { transform: rotate(-3deg); }
-  100% { transform: rotate(3deg); }
-}
-
-/* Faixa de Proteção Ambiental */
-.thiago-7-banner {
-  position: absolute;
-  top: 95px; /* Antes estava 130px, subimos para 95px */
-  left: 50%;
-  transform: translateX(-50%);
-  background: linear-gradient(90deg, rgba(255,204,0,0) 0%, rgba(255,204,0,0.85) 20%, rgba(255,204,0,0.85) 80%, rgba(255,204,0,0) 100%);
-  color: #1a1a1a;
-  padding: 8px 60px;
-  font-weight: 900;
-  font-size: 14px;
-  text-transform: uppercase;
-  letter-spacing: 3px;
-  z-index: 10;
-  pointer-events: none;
-  white-space: nowrap;
-  border-top: 1px solid rgba(0,0,0,0.2);
-  border-bottom: 1px solid rgba(0,0,0,0.2);
-}
-.thiago-7-banner::before { content: "⚠️ ÁREA DE PROTEÇÃO AMBIENTAL ⚠️"; }
-
-/* Efeitos Ambientais */
-.thiago-7-god-rays {
-  position: absolute; inset: 0;
-  background: repeating-linear-gradient(105deg, transparent, transparent 8%, rgba(255, 255, 255, 0.04) 10%, transparent 12%);
-  filter: blur(15px); pointer-events: none; z-index: 5;
-  animation: raysMove 25s linear infinite;
-}
-@keyframes raysMove { from { transform: translateX(-5%); } to { transform: translateX(5%); } }
-
-.thiago-7-marine-snow {
-  position: absolute; width: 3px; height: 3px;
-  background: rgba(255, 255, 255, 0.3); border-radius: 50%;
-  pointer-events: none; z-index: 2;
-  animation: marineSnow var(--d) linear infinite;
-}
-@keyframes marineSnow { from { transform: translate(0, 0); } to { transform: translate(var(--tx), 800px); } }
-
-.thiago-7-bubble {
-  position: absolute; bottom: -50px;
+  bottom: -30px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.4);
   background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.1));
-  border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.4);
   box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.5);
-  pointer-events: none; z-index: 100;
-  animation: bubbleRise var(--d) ease-in forwards;
-}
-@keyframes bubbleRise {
-  0% { transform: translateY(0) translateX(0) scale(0.5); opacity: 0; }
-  20% { opacity: 0.8; transform: scale(1); }
-  100% { transform: translateY(-800px) translateX(var(--x)) scale(1.2); opacity: 0; }
+  opacity: 0;
+  animation: m7-bolha var(--d) ease-in forwards;
 }
 
-/* HUD e Botão Sair (Mais espaço pro combo) */
-.thiago-7-hud {
-  position: absolute; top: 25px; left: 25px; right: 25px;
-  display: flex; justify-content: space-between; align-items: flex-start;
-  pointer-events: none; z-index: 9999;
+@keyframes m7-bolha {
+  0%   { transform: translate(0, 0) scale(0.5); opacity: 0; }
+  20%  { opacity: 0.8; }
+  100% { transform: translate(var(--x), calc(var(--altura, 600px) * -1 - 40px)) scale(1.2); opacity: 0; }
 }
 
-.thiago-7-stat {
-  background: rgba(0, 15, 40, 0.85); padding: 12px 25px; border-radius: 12px;
-  color: white; font-weight: 800; border: 2px solid #4ade80;
-  backdrop-filter: blur(8px); box-shadow: 0 8px 25px rgba(0,0,0,0.6);
-  display: flex; flex-direction: column; align-items: center; position: relative;
+/* ── Campo: por onde passam o plástico e os peixes ──────────────────── */
+
+.m7-campo {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  outline: none;
+  touch-action: manipulation;
+  /* Coletor vermelho, a cor do plástico na CONAMA 275 */
+  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 24 24' fill='%23e53935'><path d='M3 6l3 18h12l3-18h-18zm19-4v2h-20v-2h5.711c.9 0 1.631-1.099 1.631-2h5.316c0 .901.73 2 1.631 2h5.711z'/><path d='M12 18l-3-3h2v-4h2v4h2l-3 3z' fill='white'/></svg>") 16 16, crosshair;
 }
 
-/* O Combo com margem forte pra não encavalar */
-.thiago-7-combo {
-  color: #ffcc33;
-  font-size: 1.3em;
-  text-shadow: 0 0 15px rgba(255, 204, 51, 0.6);
+/* Cada item é um botão do tamanho de um dedo, mesmo quando o desenho é
+   menor (o microplástico, por exemplo). */
+.m7-item {
   position: absolute;
-  top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  white-space: nowrap;
-  margin-top: 15px;
-  pointer-events: none;
+  top: 0;
+  left: 0;
+  width: var(--tam, 64px);
+  height: var(--tam, 64px);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: inherit;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  will-change: transform;
+}
+
+.m7-item:focus {
+  outline: none;
+}
+
+/* Item escolhido pelas setas: anel amarelo largo com contorno escuro, que
+   aparece sobre a água clara e sobre a escura. */
+.m7-item:focus-visible {
+  outline: 4px solid var(--c-yellow, #f1c40f);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 8px rgba(0, 0, 0, 0.65);
+  z-index: 2;
+}
+
+.m7-item__arte {
   width: 100%;
-  text-align: center;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45));
 }
 
-.thiago-7-combo.bump { animation: comboBump 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
-@keyframes comboBump {
-  0% { transform: translateX(-50%) scale(1); }
-  50% { transform: translateX(-50%) scale(1.4); }
-  100% { transform: translateX(-50%) scale(1); }
+.m7-item--sacola .m7-item__arte { width: 92%; height: 92%; }
+.m7-item--isopor .m7-item__arte { width: 86%; height: 86%; }
+.m7-item--micro  .m7-item__arte { width: 62%; height: 62%; }
+
+.m7-item--recolhido {
+  transition: transform 0.25s ease-out, opacity 0.25s ease-out;
+  opacity: 0;
+  scale: 1.4;
 }
 
-.thiago-7-health-bar {
-  width: 180px; height: 16px; background: rgba(0,0,0,0.8);
-  border-radius: 8px; overflow: hidden; margin-top: 8px; border: 2px solid #222;
-  box-shadow: inset 0 2px 5px rgba(0,0,0,0.8);
-}
-.thiago-7-health-fill {
-  height: 100%; background: linear-gradient(90deg, #ff416c, #ff4b2b);
-  width: 100%; transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.thiago-7-health-low { animation: healthPulse 0.8s infinite alternate; }
-@keyframes healthPulse { from { box-shadow: 0 0 5px rgba(255, 0, 0, 0.5); } to { box-shadow: 0 0 25px rgba(255, 0, 0, 0.9); } }
-
-/* Botão Sair da Missão na HUD */
-.thiago-7-btn--exit {
-  position: absolute;
-  top: -55px; /* Joga pra cima da borda verde */
-  right: 0;
-  padding: 10px 24px;
-  border: 2px solid #ef4444;
-  border-radius: 8px;
-  background: rgba(239, 68, 68, 0.1);
-  color: #ef4444;
-  font-weight: 900;
-  font-size: 16px;
-  cursor: pointer;
-  z-index: 99999;
-  transition: all 0.2s;
-  backdrop-filter: blur(5px);
-}
-.thiago-7-btn--exit:hover {
-  background: #ef4444;
-  color: white;
+.m7-item--assustado {
+  transition: opacity 0.45s ease-out;
+  opacity: 0;
 }
 
-/* Feedback de Dano */
-.thiago-7-damage-flash {
-  position: absolute; inset: 0; background: rgba(255, 0, 0, 0.3); pointer-events: none; z-index: 1000; opacity: 0; transition: opacity 0.1s;
-}
-.thiago-7-damage-flash.active { opacity: 1; }
-
-/* ITENS BASE */
-.thiago-7-item {
-  position: absolute; width: 65px; height: 65px; background-size: contain; background-repeat: no-repeat; background-position: center; pointer-events: auto; z-index: 150; transition: opacity 0.2s, filter 0.2s; left: 0; will-change: transform;
-}
-.thiago-7-item::after {
-  content: ''; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,0.2) 45%, rgba(255,255,255,0.5) 50%, rgba(255,255,255,0.2) 55%, transparent 70%); background-size: 200% 100%; animation: shimmer 2.5s infinite; border-radius: inherit; pointer-events: none; opacity: 0.5;
-}
-@keyframes shimmer { 0% { background-position: -100% 0; } 100% { background-position: 100% 0; } }
-
-/* O NOVO PEIXE (Realista e Estilizado) */
-.thiago-7-fish {
-  width: 70px; height: 35px;
-  background: radial-gradient(circle at 75% 35%, #fff 1.5px, transparent 2px), radial-gradient(circle at 75% 35%, #111 4px, transparent 4.5px), linear-gradient(135deg, #ffdb4d 0%, #ff8c00 100%);
-  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; position: relative; box-shadow: 0 6px 15px rgba(0,0,0,0.3);
-}
-.thiago-7-fish::before {
-  content: ''; position: absolute; top: -12px; left: 25px; width: 18px; height: 15px; background: #ff8c00; border-radius: 50% 50% 0 0; z-index: -1; transform: skewX(-20deg);
-}
-.thiago-7-fish::after {
-  content: ''; position: absolute; right: -18px; top: 50%; transform: translateY(-50%); border-top: 14px solid transparent; border-bottom: 14px solid transparent; border-left: 22px solid #ff8c00; border-radius: 3px; animation: tailSwim 0.3s infinite alternate ease-in-out;
-}
-@keyframes tailSwim { 0% { transform: translateY(-50%) scaleX(1); } 100% { transform: translateY(-50%) scaleX(0.8); } }
-.thiago-7-fish.is-plastic { filter: grayscale(var(--plastic-mix)) brightness(calc(1 + var(--plastic-mix) * 0.3)); }
-
-/* Plásticos (Ajustados) */
-.thiago-7-bag {
-  width: 50px; height: 60px; background: rgba(255, 255, 255, 0.4); border-radius: 10px 10px 30% 30%; border: 1px solid rgba(255, 255, 255, 0.8); position: relative; box-shadow: inset 0 0 15px rgba(255, 255, 255, 0.6);
-}
-.thiago-7-bag::before {
-  content: ''; position: absolute; top: -15px; left: 10px; right: 10px; height: 20px; border: 4px solid rgba(255, 255, 255, 0.6); border-bottom: none; border-radius: 10px 10px 0 0;
-}
-.thiago-7-jug {
-  width: 45px; height: 65px; background: #eee; border-radius: 8px; position: relative; box-shadow: inset -5px -5px 12px rgba(0,0,0,0.3);
-}
-.thiago-7-jug::before {
-  content: ''; position: absolute; top: -10px; left: 50%; transform: translateX(-50%); width: 18px; height: 12px; background: #ff4b2b; border-radius: 3px;
-}
-.thiago-7-jug::after {
-  content: ''; position: absolute; right: -12px; top: 15px; width: 16px; height: 28px; border: 6px solid #ddd; border-left: none; border-radius: 0 12px 12px 0;
-}
-.thiago-7-straw {
-  width: 8px;
-  height: 60px;
-  background: repeating-linear-gradient(45deg, #ff4b2b, #ff4b2b 10px, #fff 10px, #fff 20px);
-  border-radius: 4px;
-  box-shadow: 2px 2px 5px rgba(0,0,0,0.3);
-  position: relative; /* Necessário para ancorar a hitbox */
+/* O peixe do Thiago, desenhado em CSS. As medidas são em em, a partir do
+   tamanho do botão, para crescer junto com a tela. */
+.m7-peixe {
+  position: relative;
+  display: block;
+  font-size: var(--tam, 64px);
+  width: 0.62em;
+  height: 0.34em;
+  margin-left: 0.14em;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background:
+    radial-gradient(circle at 76% 36%, #fff 0.02em, transparent 0.026em),
+    radial-gradient(circle at 76% 36%, #111 0.045em, transparent 0.05em),
+    linear-gradient(135deg, #ffdb4d 0%, #ff8c00 100%);
+  box-shadow: 0 0.06em 0.15em rgba(0, 0, 0, 0.3);
 }
 
-/* NOVA HITBOX DO CANUDO: Área invisível expandida para facilitar o clique */
-.thiago-7-straw::before {
+.m7-peixe::before {
   content: '';
   position: absolute;
-  top: -15px;      /* Cresce 15px pra cima */
-  bottom: -15px;   /* Cresce 15px pra baixo */
-  left: -20px;     /* Cresce 20px pra esquerda */
-  right: -20px;    /* Cresce 20px pra direita */
-  /* background: rgba(0, 255, 0, 0.2); Remova os comentários dessa linha se quiser VER a hitbox testando */
+  top: -0.12em;
+  left: 0.2em;
+  width: 0.17em;
+  height: 0.15em;
+  border-radius: 50% 50% 0 0;
+  background: #ff8c00;
+  transform: skewX(-20deg);
+  z-index: -1;
 }
 
-/* Feedback Pop de Pontos */
-.thiago-7-score-pop {
-  position: absolute; font-weight: 900; font-size: 26px; pointer-events: none; z-index: 500; animation: scorePop 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; text-shadow: 0 2px 5px rgba(0,0,0,0.8);
+.m7-peixe::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -0.17em;
+  border-top: 0.13em solid transparent;
+  border-bottom: 0.13em solid transparent;
+  border-right: 0.2em solid #ff8c00;
+  border-radius: 0.03em;
+  transform: translateY(-50%);
+  animation: m7-cauda 0.3s ease-in-out infinite alternate;
 }
-@keyframes scorePop { 0% { transform: translateY(0) scale(0.5); opacity: 0; } 20% { transform: translateY(-20px) scale(1.2); opacity: 1; } 100% { transform: translateY(-60px) scale(1); opacity: 0; } }
-.pop-plus { color: #4ade80; }
-.pop-minus { color: #ff416c; }
 
-/* Overlays (Telas de Inicio/Fim) */
-.thiago-7-overlay {
-  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0, 15, 35, 0.95); z-index: 9000; text-align: center; padding: 40px; color: white; backdrop-filter: blur(12px);
+@keyframes m7-cauda {
+  from { transform: translateY(-50%) scaleX(1); }
+  to   { transform: translateY(-50%) scaleX(0.8); }
 }
-.thiago-7-btn {
-  margin-top: 25px; padding: 18px 50px; border: none; border-radius: 40px; background: linear-gradient(135deg, #4ade80, #22c55e); color: #000; font-weight: 900; font-size: 22px; cursor: pointer; box-shadow: 0 8px 25px rgba(74, 222, 128, 0.4); transition: transform 0.2s, box-shadow 0.2s;
+
+.m7-peixe--azul  { filter: hue-rotate(185deg); }
+.m7-peixe--verde { filter: hue-rotate(80deg) saturate(1.2); }
+
+/* De pé o fluxo desce, e o peixe nada para baixo. */
+.m7-jogo[data-fluxo="vertical"] .m7-peixe {
+  margin-left: 0;
+  margin-top: 0.14em;
+  rotate: 90deg;
 }
-.thiago-7-btn:hover { transform: translateY(-3px) scale(1.05); box-shadow: 0 12px 30px rgba(74, 222, 128, 0.6); }
-.thiago-7-btn--secondary { background: linear-gradient(135deg, #475569, #334155); color: white; box-shadow: 0 8px 25px rgba(0,0,0,0.4); margin-left: 15px; }
+
+/* Texto que aparece no lugar da ação: +10, −7%, ✗ Peixe! */
+.m7-aviso {
+  position: absolute;
+  z-index: 3;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 10, 25, 0.7);
+  font-weight: 800;
+  font-size: clamp(0.95rem, 0.8rem + 0.8vmin, 1.4rem);
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+  animation: m7-aviso 0.8s ease-out forwards;
+}
+
+.m7-aviso--bom  { color: #7df0a0; }
+.m7-aviso--ruim { color: #ff8a9a; }
+
+@keyframes m7-aviso {
+  0%   { translate: 0 0; scale: 0.6; opacity: 0; }
+  20%  { translate: 0 -12px; scale: 1.15; opacity: 1; }
+  100% { translate: 0 -40px; scale: 1; opacity: 0; }
+}
+
+/* ── Recife ─────────────────────────────────────────────────────────── */
+
+.m7-recife {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 clamp(72px, 14%, 190px);
+  display: flex;
+  border-left: 2px dashed rgba(255, 65, 108, 0.6);
+  background: linear-gradient(to left, rgba(255, 65, 108, 0.15), transparent);
+}
+
+.m7-jogo[data-fluxo="vertical"] .m7-recife {
+  flex-basis: clamp(76px, 17%, 170px);
+  border-left: 0;
+  border-top: 2px dashed rgba(255, 65, 108, 0.6);
+  background: linear-gradient(to top, rgba(255, 65, 108, 0.15), transparent);
+}
+
+/* A cor dos corais acompanha a saúde: vivos com saúde alta, pálidos
+   (branqueados) com saúde baixa. A porcentagem fica escrita ao lado. */
+.m7-recife__corais {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  align-items: flex-end;
+  padding-block: 4%;
+  filter: saturate(calc(0.08 + var(--saude) * 0.92)) brightness(calc(1.55 - var(--saude) * 0.55));
+  transition: filter 0.4s ease-out;
+}
+
+.m7-recife__corais::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgb(255 255 255 / calc((1 - var(--saude)) * 0.35));
+  pointer-events: none;
+}
+
+.m7-jogo[data-fluxo="vertical"] .m7-recife__corais {
+  flex-direction: row;
+  padding-block: 0;
+  padding-inline: 3%;
+}
+
+.m7-coral {
+  display: block;
+  flex: 0 0 15%;
+  width: var(--alcance);
+  border-radius: 45% 10% 10% 45% / 50% 20% 20% 50%;
+  background-image: radial-gradient(rgba(0, 0, 0, 0.45) 22%, transparent 26%);
+  background-size: 14px 14px;
+  box-shadow: inset 12px -10px 24px rgba(0, 0, 0, 0.55);
+  transform-origin: right center;
+  animation: m7-balanco 5s ease-in-out infinite alternate;
+}
+
+.m7-jogo[data-fluxo="vertical"] .m7-coral {
+  flex: 0 0 16%;
+  width: auto;
+  height: var(--alcance);
+  border-radius: 45% 45% 10% 10% / 50% 50% 20% 20%;
+  transform-origin: bottom center;
+}
+
+.m7-coral--1 { --alcance: 92%;  background-color: #ff416c; animation-duration: 6s; }
+.m7-coral--2 { --alcance: 70%;  background-color: #9b59b6; animation-direction: alternate-reverse; }
+.m7-coral--3 { --alcance: 100%; background-color: #ff4b2b; animation-duration: 4s; }
+.m7-coral--4 { --alcance: 78%;  background-color: #e84393; animation-duration: 5.5s; animation-direction: alternate-reverse; }
+.m7-coral--5 { --alcance: 60%;  background-color: #8e44ad; animation-duration: 4.5s; }
+
+@keyframes m7-balanco {
+  from { rotate: -3deg; }
+  to   { rotate: 3deg; }
+}
+
+.m7-recife--ferido {
+  animation: m7-tremor 0.3s ease-in-out;
+}
+
+@keyframes m7-tremor {
+  25% { translate: 3px 0; }
+  50% { translate: -3px 0; }
+  75% { translate: 2px 0; }
+}
+
+.m7-recife__rotulo {
+  position: absolute;
+  z-index: 2;
+  top: var(--space-2, 0.5rem);
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 10, 25, 0.78);
+  font-size: var(--text-xs, 0.75rem);
+  font-weight: 700;
+  white-space: nowrap;
+  text-align: center;
+  line-height: 1.25;
+}
+
+.m7-recife__rotulo strong {
+  display: block;
+  font-size: var(--text-base, 1rem);
+}
+
+.m7-jogo[data-fluxo="vertical"] .m7-recife__rotulo {
+  top: 50%;
+  left: var(--space-2, 0.5rem);
+  transform: translateY(-50%);
+}
+
+/* Clarão vermelho quando os corais perdem saúde */
+.m7-dano {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: rgba(255, 0, 0, 0.16);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+
+.m7-dano--ativo {
+  opacity: 1;
+}
+
+/* Menos movimento: sem balanço dos corais, raios, cauda e textos que sobem.
+   Os itens continuam andando, porque é a mecânica do jogo. */
+@media (prefers-reduced-motion: reduce) {
+  .m7-raios,
+  .m7-coral,
+  .m7-peixe::after,
+  .m7-aviso,
+  .m7-recife--ferido {
+    animation: none;
+  }
+  .m7-item--recolhido,
+  .m7-item--assustado {
+    transition: none;
+  }
+}

@@ -1,208 +1,227 @@
-// Easter egg: minigame escondido de triagem rápida.
-// Disparado pela sequência de teclas "ECO" em qualquer lugar fora de um input.
-// Completar com pelo menos 60% de acertos desbloqueia a conquista "egg_triagem".
+// Triagem relâmpago: o minigame escondido. Abre digitando ECO fora de um
+// campo de texto ou com três toques rápidos no contador de missões. Oito
+// resíduos, um minuto, seis coletores nas cores da CONAMA 275. Acertar pelo
+// menos cinco libera a conquista secreta.
+//
+// Também serve de exemplo mínimo do contrato: src/js/modules/minigames/README.md
 
-const CATEGORIAS = {
-  paper:    { bin: 'bin-paper.png',    nome: 'Papel',     cor: '#1976D2' },
-  plastic:  { bin: 'bin-plastic.png',  nome: 'Plástico',  cor: '#D32F2F' },
-  metal:    { bin: 'bin-metal.png',    nome: 'Metal',     cor: '#F1C40F' },
-  glass:    { bin: 'bin-glass.png',    nome: 'Vidro',     cor: '#388E3C' },
-  organic:  { bin: 'bin-organic.png',  nome: 'Orgânico',  cor: '#8D6E63' },
-  trash:    { bin: 'bin-trash.png',    nome: 'Rejeito',   cor: '#9E9E9E' }
-};
+import { criarRelogio } from '../shell/relogio.js';
+import { criarHud } from '../shell/hud.js';
+import { sprite, imagens } from '../shell/sprites.js';
+import '../../../../css/components/minigame-demo.css';
+
+const COLETORES = [
+  { id: 'paper',   src: 'bin-paper',   label: 'Papel',    nome: 'papel',    cor: 'azul' },
+  { id: 'plastic', src: 'bin-plastic', label: 'Plástico', nome: 'plástico', cor: 'vermelho' },
+  { id: 'metal',   src: 'bin-metal',   label: 'Metal',    nome: 'metal',    cor: 'amarelo' },
+  { id: 'glass',   src: 'bin-glass',   label: 'Vidro',    nome: 'vidro',    cor: 'verde' },
+  { id: 'organic', src: 'bin-organic', label: 'Orgânico', nome: 'orgânico', cor: 'marrom' },
+  { id: 'trash',   src: 'bin-trash',   label: 'Rejeito',  nome: 'rejeito',  cor: 'cinza' },
+];
 
 // Pilhas e eletrônicos ficam de fora: pela Política Nacional de Resíduos
 // Sólidos eles voltam pela logística reversa, e nenhum destes coletores serve.
-const ITENS = [
-  { sprite: 'waste-paper-newspaper.png',  nome: 'Jornal',          categoria: 'paper'   },
-  { sprite: 'waste-cardboard.png',        nome: 'Papelão',         categoria: 'paper'   },
-  { sprite: 'waste-plastic-pet.png',      nome: 'Garrafa PET',     categoria: 'plastic' },
-  { sprite: 'waste-plastic-bag.png',      nome: 'Sacola plástica', categoria: 'plastic' },
-  { sprite: 'waste-metal-can.png',        nome: 'Lata',            categoria: 'metal'   },
-  { sprite: 'waste-nail.png',             nome: 'Prego',           categoria: 'metal'   },
-  { sprite: 'waste-glass-jar.png',        nome: 'Pote de vidro',   categoria: 'glass'   },
-  { sprite: 'waste-banana-peel.png',      nome: 'Casca de banana', categoria: 'organic' },
-  { sprite: 'waste-apple-core.png',       nome: 'Caroço de maçã',  categoria: 'organic' },
-  { sprite: 'waste-coffee-grounds.png',   nome: 'Borra de café',   categoria: 'organic' },
-  { sprite: 'waste-eggshell.png',         nome: 'Casca de ovo',    categoria: 'organic' },
-  { sprite: 'waste-blister.png',          nome: 'Blíster',         categoria: 'trash'   },
-  { sprite: 'waste-sponge.png',           nome: 'Esponja',         categoria: 'trash'   }
+const RESIDUOS = [
+  { src: 'waste-paper-newspaper', nome: 'Jornal',          coletor: 'paper' },
+  { src: 'waste-cardboard',       nome: 'Papelão',         coletor: 'paper' },
+  { src: 'waste-plastic-pet',     nome: 'Garrafa PET',     coletor: 'plastic' },
+  { src: 'waste-plastic-bag',     nome: 'Sacola plástica', coletor: 'plastic' },
+  { src: 'waste-metal-can',       nome: 'Lata',            coletor: 'metal' },
+  { src: 'waste-nail',            nome: 'Prego',           coletor: 'metal' },
+  { src: 'waste-glass-jar',       nome: 'Pote de vidro',   coletor: 'glass' },
+  { src: 'waste-banana-peel',     nome: 'Casca de banana', coletor: 'organic' },
+  { src: 'waste-apple-core',      nome: 'Caroço de maçã',  coletor: 'organic' },
+  { src: 'waste-coffee-grounds',  nome: 'Borra de café',   coletor: 'organic' },
+  { src: 'waste-eggshell',        nome: 'Casca de ovo',    coletor: 'organic' },
+  { src: 'waste-blister',         nome: 'Blíster',         coletor: 'trash' },
+  { src: 'waste-sponge',          nome: 'Esponja',         coletor: 'trash' },
 ];
 
-const RODADAS = 8;
-const TEMPO_TOTAL = 60;
+const RODADAS       = 8;
+const PARA_VENCER   = 5;
+const TEMPO_TOTAL   = 60;
+const PAUSA_ENTRE_MS = 900;
+
+export const MANIFESTO = {
+  essenciais: imagens([...COLETORES, ...RESIDUOS].map((d) => d.src)),
+  opcionais: [{ tipo: 'fonte', familia: 'Outfit', peso: 700 }],
+};
 
 export class TriagemEasterEgg {
   constructor(container, onGameEnd) {
     this.container = container;
     this.onGameEnd = onGameEnd;
-    this.itemAtual = null;
-    this.acertos = 0;
-    this.erros = 0;
-    this.rodada = 0;
-    this.tempoRestante = TEMPO_TOTAL;
-    this.timerId = null;
     this.fila = [];
+    this.residuo = null;
+    this.rodada = 0;
+    this.acertos = 0;
+    this.erros = [];
+    this.tempoRestante = TEMPO_TOTAL;
     this.encerrado = false;
+    // Tempo da partida: para na pausa, e os timers do jogo contam por ele.
+    this.relogio = criarRelogio();
+    this.aoTeclar = (e) => this._tecla(e);
+  }
+
+  // Deixa os coletores e o primeiro resíduo na tela, sem contar tempo.
+  montar() {
+    this.fila = this._embaralhar([...RESIDUOS]).slice(0, RODADAS);
+
+    this.container.innerHTML = `
+      <div class="mg-jogo demo-tri">
+        <div class="mg-jogo__area demo-tri__area">
+          <div class="demo-tri__palco">
+            <img class="demo-tri__item" alt="" />
+            <p class="demo-tri__nome"></p>
+            <p class="demo-tri__resposta" aria-hidden="true"></p>
+          </div>
+          <div class="demo-tri__coletores" role="group" aria-label="Coletores"></div>
+        </div>
+      </div>`;
+    this.raiz = this.container.querySelector('.demo-tri');
+    this.imagem = this.raiz.querySelector('.demo-tri__item');
+    this.nome = this.raiz.querySelector('.demo-tri__nome');
+    this.resposta = this.raiz.querySelector('.demo-tri__resposta');
+
+    this.hud = criarHud(this.raiz, {
+      objetivo: `Acerte pelo menos ${PARA_VENCER} dos ${RODADAS} resíduos`,
+      itens: [
+        { id: 'tempo', rotulo: 'Tempo', valor: `${TEMPO_TOTAL} s` },
+        { id: 'acertos', rotulo: 'Acertos', valor: `0 de ${RODADAS}` },
+      ],
+    });
+    this.raiz.insertBefore(this.hud.el, this.raiz.firstElementChild);
+
+    const grupo = this.raiz.querySelector('.demo-tri__coletores');
+    COLETORES.forEach((coletor, i) => {
+      const botao = document.createElement('button');
+      botao.type = 'button';
+      botao.className = 'demo-tri__coletor';
+      botao.dataset.coletor = coletor.id;
+      botao.setAttribute('aria-label', `Coletor de ${coletor.nome}, ${coletor.cor}. Tecla ${i + 1}`);
+      const img = document.createElement('img');
+      img.src = sprite(coletor.src);
+      img.alt = '';
+      const rotulo = document.createElement('span');
+      rotulo.textContent = coletor.label;
+      botao.append(img, rotulo);
+      botao.addEventListener('click', () => this._escolher(coletor.id));
+      grupo.append(botao);
+    });
+
+    document.addEventListener('keydown', this.aoTeclar);
+    this.relogio.pausar();
+    this._proximaRodada();
+    this._montado = true;
   }
 
   start() {
-    this.fila = this.embaralhar([...ITENS]).slice(0, RODADAS);
-    this.renderShell();
-    this.proximaRodada();
-    this.iniciarTimer();
+    if (!this._montado) this.montar();
+    this.relogio.retomar();
+    this.relogio.aCada(() => this._passarSegundo(), 1000);
+    this.hud.anunciar(`Resíduo: ${this.residuo.nome}`);
   }
 
-  embaralhar(arr) {
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    return arr;
-  }
+  pause() { this.relogio.pausar(); }
+  resume() { this.relogio.retomar(); }
 
-  renderShell() {
-    this.container.innerHTML = `
-      <section class="demo-tri">
-        <p class="demo-tri__tag">🥚 Easter egg desbloqueado</p>
-        <header class="demo-tri__header">
-          <div class="demo-tri__stat">
-            <span class="demo-tri__stat-label">Tempo</span>
-            <span class="demo-tri__timer" id="demo-timer">${TEMPO_TOTAL}s</span>
-          </div>
-          <div class="demo-tri__stat">
-            <span class="demo-tri__stat-label">Acertos</span>
-            <span class="demo-tri__score" id="demo-score">0/${RODADAS}</span>
-          </div>
-        </header>
-
-        <div class="demo-tri__stage">
-          <div class="demo-tri__item-wrap">
-            <img class="demo-tri__item" id="demo-item" alt="" />
-            <p class="demo-tri__item-name" id="demo-item-name"></p>
-            <p class="demo-tri__hint">Onde este resíduo deve ir?</p>
-          </div>
-        </div>
-
-        <div class="demo-tri__bins" id="demo-bins"></div>
-
-        <p class="demo-tri__feedback" id="demo-feedback" aria-live="polite"></p>
-      </section>
-    `;
-
-    const bins = this.container.querySelector('#demo-bins');
-    Object.entries(CATEGORIAS).forEach(([key, cat]) => {
-      const btn = document.createElement('button');
-      btn.className = 'demo-tri__bin';
-      btn.dataset.categoria = key;
-      btn.style.setProperty('--demo-bin-color', cat.cor);
-      btn.innerHTML = `
-        <img src="assets/generated/cutouts/${cat.bin}" alt="" aria-hidden="true" />
-        <span>${cat.nome}</span>
-      `;
-      btn.addEventListener('click', () => this.escolher(key));
-      bins.appendChild(btn);
-    });
-  }
-
-  proximaRodada() {
-    if (this.encerrado) return;
-    if (this.rodada >= RODADAS) {
-      this.terminar();
-      return;
-    }
-    this.itemAtual = this.fila[this.rodada];
-    const img = this.container.querySelector('#demo-item');
-    const name = this.container.querySelector('#demo-item-name');
-    img.src = `assets/generated/cutouts/${this.itemAtual.sprite}`;
-    img.classList.remove('demo-tri__item--enter');
-    void img.offsetWidth;
-    img.classList.add('demo-tri__item--enter');
-    name.textContent = this.itemAtual.nome;
-    this.feedback('');
-  }
-
-  escolher(categoria) {
-    if (!this.itemAtual || this.encerrado) return;
-    const item = this.itemAtual;
-    // Solta o item já na primeira escolha: sem isso, cliques repetidos durante
-    // os 700 ms até a próxima rodada contavam o mesmo item várias vezes.
-    this.itemAtual = null;
-    const correto = categoria === item.categoria;
-    if (correto) {
-      this.acertos++;
-      this.feedback('Correto!', 'sucesso');
-    } else {
-      this.erros++;
-      const certo = CATEGORIAS[item.categoria].nome;
-      this.feedback(`Vai pro ${certo}`, 'erro');
-    }
-    this.atualizarScore();
-    this.rodada++;
-    setTimeout(() => this.proximaRodada(), 700);
-  }
-
-  feedback(msg, tipo) {
-    const el = this.container.querySelector('#demo-feedback');
-    if (!el) return;
-    el.textContent = msg;
-    el.className = 'demo-tri__feedback';
-    if (tipo) el.classList.add(`demo-tri__feedback--${tipo}`);
-  }
-
-  atualizarScore() {
-    const el = this.container.querySelector('#demo-score');
-    if (el) el.textContent = `${this.acertos}/${RODADAS}`;
-  }
-
-  iniciarTimer() {
-    this.timerId = setInterval(() => {
-      this.tempoRestante--;
-      const el = this.container.querySelector('#demo-timer');
-      if (el) el.textContent = `${this.tempoRestante}s`;
-      if (this.tempoRestante <= 0) this.terminar();
-    }, 1000);
-  }
-
-  terminar() {
-    if (this.encerrado) return;
-    if (this.timerId) clearInterval(this.timerId);
-    this.timerId = null;
-    const taxa = this.acertos / RODADAS;
-    const success = taxa >= 0.6;
-    const perfect = this.acertos === RODADAS;
-    this.mostrarResultado(success, perfect);
-    setTimeout(() => this.finishGame(success, this.acertos, perfect), 2400);
-  }
-
-  mostrarResultado(success, perfect) {
-    const stage = this.container.querySelector('.demo-tri__stage');
-    if (!stage) return;
-    const titulo = perfect ? 'Triagem perfeita!' : success ? 'Bom trabalho!' : 'Não foi dessa vez';
-    const subtitulo = perfect
-      ? `Você acertou todos os ${RODADAS} itens.`
-      : `${this.acertos} de ${RODADAS} corretas.`;
-    stage.innerHTML = `
-      <div class="demo-tri__result">
-        <h3>${titulo}</h3>
-        <p>${subtitulo}</p>
-      </div>
-    `;
-  }
-
-  finishGame(success, score, perfect) {
-    if (this.encerrado) return;
-    this.encerrado = true;
-    if (this.timerId) { clearInterval(this.timerId); this.timerId = null; }
-    this.onGameEnd({ success, finalScore: score, perfect: perfect === true });
-  }
-
-  // Chamado pelo shell quando o jogador sai no meio da partida. O resultado
-  // fica agendado pra 2,4 segundos depois da última rodada, então sem isso ele
-  // dispararia com o jogo já fechado e encerraria por engano a missão que o
-  // jogador tivesse aberto nesse intervalo.
   destroy() {
     this.encerrado = true;
-    if (this.timerId) { clearInterval(this.timerId); this.timerId = null; }
+    this.relogio.limpar();
+    document.removeEventListener('keydown', this.aoTeclar);
+  }
+
+  _embaralhar(lista) {
+    for (let i = lista.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [lista[i], lista[j]] = [lista[j], lista[i]];
+    }
+    return lista;
+  }
+
+  _tecla(e) {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+    const coletor = COLETORES[Number(e.key) - 1];
+    if (!coletor) return;
+    e.preventDefault();
+    this._escolher(coletor.id);
+  }
+
+  _passarSegundo() {
+    this.tempoRestante--;
+    this.hud.definir('tempo', `${this.tempoRestante} s`);
+    this.hud.alerta('tempo', this.tempoRestante <= 10);
+    if (this.tempoRestante <= 0) this._terminar();
+  }
+
+  _proximaRodada() {
+    if (this.encerrado) return;
+    if (this.rodada >= RODADAS) { this._terminar(); return; }
+
+    this.residuo = this.fila[this.rodada];
+    this.imagem.src = sprite(this.residuo.src);
+    this.imagem.classList.remove('demo-tri__item--entra');
+    void this.imagem.offsetWidth;
+    this.imagem.classList.add('demo-tri__item--entra');
+    this.nome.textContent = this.residuo.nome;
+    this.resposta.textContent = '';
+    this.resposta.className = 'demo-tri__resposta';
+
+    // Estado legível de fora: leitor de tela e testes sabem o resíduo da vez.
+    this.raiz.dataset.estado = 'escolhendo';
+    this.raiz.dataset.rodada = String(this.rodada + 1);
+    this.raiz.dataset.residuo = this.residuo.src;
+    if (!this.relogio.pausado) this.hud.anunciar(`Resíduo: ${this.residuo.nome}`);
+  }
+
+  _escolher(coletorId) {
+    if (this.encerrado || this.relogio.pausado || this.raiz.dataset.estado !== 'escolhendo') return;
+    const residuo = this.residuo;
+    const certo = COLETORES.find((c) => c.id === residuo.coletor);
+    this.raiz.dataset.estado = 'resposta';
+
+    if (coletorId === residuo.coletor) {
+      this.acertos++;
+      this.resposta.textContent = '✓ Certo!';
+      this.resposta.classList.add('demo-tri__resposta--certo');
+      this.hud.anunciar(`Certo: ${residuo.nome} vai no coletor de ${certo.nome}.`);
+    } else {
+      this.erros.push({ residuo: residuo.nome, coletor: certo.nome });
+      this.resposta.textContent = `✗ Vai no coletor de ${certo.nome}`;
+      this.resposta.classList.add('demo-tri__resposta--errado');
+      this.hud.anunciar(`Errado. ${residuo.nome} vai no coletor de ${certo.nome}, o ${certo.cor}.`);
+    }
+
+    this.hud.definir('acertos', `${this.acertos} de ${RODADAS}`);
+    this.hud.progresso(this.acertos / PARA_VENCER);
+    this.rodada++;
+    this.relogio.depois(() => this._proximaRodada(), PAUSA_ENTRE_MS);
+  }
+
+  _terminar() {
+    if (this.encerrado) return;
+    this.encerrado = true;
+    this.relogio.limpar();
+    document.removeEventListener('keydown', this.aoTeclar);
+    this.raiz.dataset.estado = 'fim';
+
+    const venceu = this.acertos >= PARA_VENCER;
+    const perfeito = this.acertos === RODADAS;
+    const lembretes = this.erros.slice(0, 3).map((e) => `${e.residuo.toLowerCase()} vai no coletor de ${e.coletor}`);
+    this.onGameEnd({
+      success: venceu,
+      finalScore: this.acertos,
+      perfect: perfeito,
+      resumo: {
+        titulo: perfeito ? 'Triagem perfeita!' : venceu ? 'Boa triagem!' : this.tempoRestante <= 0 ? 'O tempo acabou.' : 'Faltou pouco.',
+        numeros: [
+          ['Acertos', `${this.acertos} de ${RODADAS}`],
+          ['Tempo que sobrou', `${Math.max(0, this.tempoRestante)} s`],
+        ],
+        consequencia: lembretes.length
+          ? `Para lembrar: ${lembretes.join('; ')}.`
+          : 'Cada um dos oito resíduos foi para o coletor certo.',
+      },
+    });
   }
 }

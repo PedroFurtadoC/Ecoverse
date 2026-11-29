@@ -1,51 +1,197 @@
 /* Missão 4: Bornéu (felipe/modulo4.js). Classes com prefixo .m4- */
 
-.m4-wrap {
-  position:relative; width:100%; display:flex; flex-direction:column;
-  align-items:center; background:#0a1a0a; border-radius:12px;
-  overflow:hidden; user-select:none; font-family:sans-serif;
+.m4-jogo {
+  background: #0a1a0a;
+  user-select: none;
+  font-family: "Outfit", system-ui, sans-serif;
 }
-.m4-hud {
-  display:flex; justify-content:space-between; align-items:center;
-  width:100%; padding:0.45rem 1rem; box-sizing:border-box;
-  background:rgba(0,0,0,0.55); color:#e0f4e0; font-size:0.85rem;
-  flex-wrap:wrap; gap:0.4rem;
+
+/* A meta fica marcada no trilho: a barra é a floresta de pé agora, e o traço
+   branco mostra onde estão os 40%. Abaixo da meta, a barra fica laranja. */
+.m4-jogo .mg-hud__trilho {
+  position: relative;
 }
-.m4-hud strong { color:#7df0c8; }
-.m4-hud-group  { display:flex; align-items:center; gap:0.4rem; }
-.m4-toolbar {
-  width:100%; display:flex; gap:0.4rem; padding:0.3rem 1rem;
-  box-sizing:border-box; background:rgba(0,0,0,0.4);
-  align-items:center; flex-wrap:wrap;
+
+.m4-jogo .mg-hud__trilho::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 40%;
+  width: 3px;
+  margin-left: -1px;
+  background: #ffffff;
 }
-.m4-tool-btn {
-  padding:3px 10px; border:2px solid rgba(255,255,255,0.2);
-  border-radius:6px; background:rgba(255,255,255,0.05);
-  color:#e0f4e0; font-size:0.78rem; cursor:pointer;
-  transition:all 0.15s; white-space:nowrap;
+
+.m4-jogo[data-meta="ok"] .mg-hud__barra {
+  background: var(--c-green);
 }
-.m4-tool-btn.active {
-  border-color:#7df0c8; background:rgba(125,240,200,0.15);
-  color:#7df0c8; font-weight:700;
+
+.m4-jogo[data-meta="abaixo"] .mg-hud__barra {
+  background: var(--c-orange);
 }
-.m4-tool-btn.disabled { opacity:0.35; cursor:not-allowed; }
-.m4-mission-bar {
-  width:100%; padding:0.2rem 1rem; box-sizing:border-box;
-  background:rgba(0,0,0,0.3); display:flex; align-items:center;
-  gap:0.5rem; font-size:0.75rem; color:#aee0d0;
+
+/* Grade e ferramentas. De pé, as ferramentas ficam numa fileira embaixo;
+   deitado, numa coluna à direita, para sobrar altura para a grade. */
+.m4-corpo {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
 }
-.m4-mission-track {
-  flex:1; height:5px; background:rgba(255,255,255,0.1);
-  border-radius:3px; overflow:hidden;
+
+.m4-ferramentas {
+  flex: none;
+  display: flex;
+  gap: 6px;
 }
-.m4-mission-fill {
-  height:100%; background:#7df0c8; border-radius:3px; transition:width 0.3s;
+
+@media (orientation: landscape) {
+  .m4-corpo {
+    flex-direction: row;
+  }
+  .m4-ferramentas {
+    flex-direction: column;
+    justify-content: center;
+    width: clamp(6.5rem, 11vw, 9.5rem);
+  }
 }
-#m4-canvas { cursor:crosshair; display:block; max-width:100%; }
-#m4-bucket-cursor {
-  position:absolute; pointer-events:none; font-size:26px;
-  transform:translate(-4px,-24px); display:none; z-index:10;
-  filter:drop-shadow(0 0 4px #4dd0e1);
+
+.m4-ferramenta {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 48px;
+  max-height: 6.5rem;
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  place-content: center;
+  align-items: center;
+  column-gap: 6px;
+  padding: 4px 6px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e0f4e0;
+  font-family: inherit;
+  line-height: 1.15;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
-.m4-tip { color:#4a7a5a; font-size:0.73rem; padding:0.25rem; text-align:center; }
-.m4-tip strong { color:#7df0c8; }
+
+.m4-ferramenta__icone {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
+.m4-ferramenta__qtd {
+  font-size: 0.8rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.m4-ferramenta__nome {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+.m4-ferramenta__tecla {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-family: inherit;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: rgba(224, 244, 224, 0.7);
+}
+
+/* Escolhida: borda e fundo mudam, e o nome fica sublinhado. */
+.m4-ferramenta[aria-pressed="true"] {
+  border-color: #7df0c8;
+  background: rgba(125, 240, 200, 0.18);
+  color: #ffffff;
+}
+
+.m4-ferramenta[aria-pressed="true"] .m4-ferramenta__nome {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.m4-ferramenta--vazia {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.m4-ferramenta:focus-visible {
+  outline: 3px solid var(--c-yellow);
+  outline-offset: 2px;
+}
+
+/* As células são botões de verdade, transparentes, por cima do canvas. O
+   grupo tem o tamanho do canvas, que ocupa a área inteira. */
+.m4-celulas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.m4-celula {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* O cursor do teclado: contorno amarelo grosso, com sombra escura por dentro
+   para aparecer em cima do fogo e da mata. */
+.m4-celula:focus-visible {
+  outline: 4px solid var(--c-yellow);
+  outline-offset: -4px;
+  box-shadow: inset 0 0 0 7px rgba(0, 0, 0, 0.55);
+  z-index: 1;
+}
+
+@media (hover: hover) {
+  .m4-celula:hover {
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55);
+  }
+}
+
+/* Com espaço sobrando, as ferramentas crescem junto. */
+@media (orientation: landscape) and (min-height: 500px) {
+  .m4-ferramenta__icone { font-size: 1.8rem; }
+  .m4-ferramenta__nome { font-size: 0.95rem; }
+  .m4-ferramenta__qtd { font-size: 1rem; }
+  .m4-ferramenta__tecla { font-size: 0.8rem; top: 4px; right: 8px; }
+}
+
+@media (orientation: portrait) and (min-width: 600px) {
+  .m4-ferramenta { min-height: 60px; }
+  .m4-ferramenta__icone { font-size: 1.5rem; }
+  .m4-ferramenta__nome { font-size: 0.9rem; }
+  .m4-ferramenta__qtd { font-size: 0.95rem; }
+}
+
+@media (max-height: 480px) {
+  .m4-corpo {
+    padding: 4px;
+    gap: 4px;
+  }
+  .m4-ferramenta {
+    min-height: 44px;
+  }
+}

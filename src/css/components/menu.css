@@ -35,4 +35,93 @@
   border-radius: 999px;
 }
 
+/* Lista de missões: as oito sempre à mão, com a situação de cada uma. */
+.missions-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 
+.missions-list__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--c-text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.missions-list__item:hover,
+.missions-list__item:focus-visible {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: var(--c-green);
+}
+
+.missions-list__numero {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--c-green);
+  color: #06200f;
+  font-weight: 900;
+}
+
+.missions-list__texto {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-sm);
+}
+
+.missions-list__texto span {
+  color: var(--c-text-dim);
+  font-size: var(--text-xs);
+}
+
+.missions-list__situacao {
+  flex: none;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(46, 204, 113, 0.18);
+  color: var(--c-green-light);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.missions-list__item--complete .missions-list__numero {
+  background: var(--c-yellow);
+}
+
+.missions-list__item--complete .missions-list__situacao {
+  background: rgba(241, 196, 15, 0.18);
+  color: var(--c-yellow);
+}
+
+.missions-list__item--locked {
+  cursor: not-allowed;
+}
+
+.missions-list__item--locked .missions-list__numero {
+  background: rgba(255, 255, 255, 0.18);
+  color: var(--c-text-dim);
+}
+
+.missions-list__item--locked .missions-list__situacao {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--c-text-dim);
+}

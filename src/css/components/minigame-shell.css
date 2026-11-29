@@ -1,0 +1,777 @@
+/* Shell dos minigames: barra do topo, palco e as cenas que cobrem o palco
+   (carregando, pronto para jogar, pausa e erro). */
+
+.minigame-container {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-minigame);
+  display: none;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  padding:
+    env(safe-area-inset-top, 0px)
+    env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+  background: linear-gradient(135deg, #0a2a14 0%, #0f3d1e 50%, #0a2a14 100%);
+}
+
+.minigame-container.active {
+  display: flex;
+}
+
+.mg-barra {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.mg-title {
+  grid-column: 2;
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 900;
+  color: var(--c-green);
+  text-align: center;
+}
+
+.mg-exit {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch-target);
+  min-width: var(--touch-target);
+  padding: 8px 14px 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: var(--c-text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.mg-exit[hidden] {
+  display: none;
+}
+
+.mg-barra__acoes {
+  grid-column: 3;
+  justify-self: end;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.mg-exit--icone {
+  justify-content: center;
+  padding: 8px;
+}
+
+.mg-exit:hover,
+.mg-exit:focus-visible {
+  background: rgba(0, 0, 0, 0.78);
+  border-color: var(--c-green);
+}
+
+.mg-exit:focus-visible,
+.mg-botao:focus-visible {
+  outline: 3px solid var(--c-yellow);
+  outline-offset: 2px;
+}
+
+.mg-exit__icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+@media (max-width: 480px) {
+  .mg-exit {
+    justify-content: center;
+    padding: 8px;
+  }
+  .mg-exit__label {
+    display: none;
+  }
+}
+
+/* O palco ocupa o que sobra da tela. Enquanto um jogo não se ajusta sozinho
+   à altura, a rolagem garante que nada fique fora de alcance. */
+.mg-palco {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  isolation: isolate;
+}
+
+/* isolation prende os z-index do jogo dentro da área dele: nenhuma peça do
+   jogo passa por cima das cenas do shell. */
+.mg-grid {
+  display: none;
+  max-width: 860px;
+  width: 98%;
+  margin: 0 auto;
+  outline: none;
+  isolation: isolate;
+}
+
+/* Jogo já reformado: ocupa o palco inteiro e cuida do próprio encaixe. */
+.mg-grid.mg-grid--cheio {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+}
+
+/* Estrutura comum dos jogos reformados: HUD em cima, área de jogo no resto. */
+.mg-jogo {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.mg-jogo__area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* O canvas fica centralizado na área; o tamanho quem dá é o jogo, pelo
+   _encaixarCanvas. Fora do fluxo, ele não empurra a área de volta. */
+.mg-jogo__area > canvas {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: block;
+  touch-action: none;
+  border-radius: var(--radius-md);
+}
+
+/* ── HUD-base ─────────────────────────────────────────────────────────── */
+
+.mg-hud {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  flex-wrap: wrap;
+  padding: var(--space-2) var(--space-3);
+  background: rgba(0, 0, 0, 0.38);
+  font-size: var(--text-sm);
+  color: var(--c-text);
+}
+
+.mg-hud__objetivo {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.mg-hud__objetivo-texto {
+  margin: 0 0 4px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mg-hud__trilho {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.mg-hud__barra {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--c-yellow);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.25s ease-out;
+}
+
+.mg-hud__trilho--cheio .mg-hud__barra {
+  background: var(--c-green);
+}
+
+.mg-hud__itens {
+  display: flex;
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.mg-hud__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 3.2rem;
+}
+
+.mg-hud__rotulo {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--c-text-dim);
+}
+
+.mg-hud__valor {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+/* O alerta não depende só da cor: o número também pulsa de tamanho. */
+.mg-hud__item--alerta .mg-hud__valor {
+  color: var(--c-orange);
+  animation: mg-hud-alerta 1s ease-in-out infinite;
+}
+
+@keyframes mg-hud-alerta {
+  50% { transform: scale(1.18); }
+}
+
+.mg-hud__vidas {
+  display: flex;
+  gap: 2px;
+  font-size: var(--text-lg);
+  line-height: 1;
+}
+
+.mg-hud__vida {
+  color: #ff5a6e;
+}
+
+/* Vida perdida fica vazada, não só mais escura. */
+.mg-hud__vida--perdida {
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.45);
+}
+
+.mg-hud__aviso {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Com uma cena por cima (antes de começar, na pausa), nada se mexe no jogo. */
+.mg-grid[inert] *,
+.mg-grid[inert] *::before,
+.mg-grid[inert] *::after {
+  animation-play-state: paused !important;
+}
+
+.mg-cena {
+  position: absolute;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: rgba(6, 24, 14, 0.94);
+  overflow-y: auto;
+}
+
+.mg-cena[hidden] {
+  display: none;
+}
+
+.mg-cena__cartao {
+  width: min(100%, 30rem);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-4);
+  border: 1px solid rgba(46, 204, 113, 0.28);
+  border-radius: var(--radius-lg);
+  background: var(--c-bg-card);
+  box-shadow: var(--shadow-lg);
+  text-align: center;
+}
+
+.mg-cena__missao {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--c-green);
+}
+
+.mg-cena__titulo {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--c-text);
+}
+
+.mg-cena__mensagem {
+  margin: 0;
+  min-height: 1.5em;
+  font-size: var(--text-base);
+  line-height: 1.5;
+  color: var(--c-green-light);
+}
+
+.mg-cena__numero {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--c-text-dim);
+}
+
+.mg-progresso {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.mg-progresso__barra {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--c-green), var(--c-yellow));
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.2s ease-out;
+}
+
+.mg-cena__botoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.mg-botao {
+  min-height: 48px;
+  min-width: 9rem;
+  padding: 12px 28px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: var(--text-base);
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform var(--transition-fast), background var(--transition-fast);
+}
+
+.mg-botao--principal {
+  background: var(--c-green);
+  color: #06200f;
+}
+
+.mg-botao--principal:hover {
+  background: #45dc85;
+}
+
+.mg-botao--secundario {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.35);
+  color: var(--c-text);
+}
+
+.mg-botao--secundario:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.mg-botao:active {
+  transform: scale(0.97);
+}
+
+/* Celular deitado: a barra encolhe para sobrar altura para o jogo. */
+@media (max-height: 480px) {
+  .mg-barra {
+    padding-block: 4px;
+  }
+  .mg-cena__cartao {
+    padding: var(--space-4);
+    gap: var(--space-2);
+  }
+}
+
+/* ── Abertura: demonstração do gesto e convite para girar ─────────────── */
+
+.mg-demo {
+  position: relative;
+  width: min(100%, 17rem);
+  height: 7.5rem;
+  border-radius: var(--radius-md);
+  background: rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+}
+
+.mg-demo__opcoes {
+  position: absolute;
+  inset: 8px 0 auto;
+  display: flex;
+}
+
+.mg-demo__opcao {
+  position: relative;
+  flex: 1;
+  display: grid;
+  place-items: center;
+}
+
+.mg-demo__figura {
+  width: 2.6rem;
+  height: 2.6rem;
+  object-fit: contain;
+}
+
+.mg-demo__emoji {
+  display: grid;
+  place-items: center;
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.mg-demo__marca {
+  position: absolute;
+  top: -2px;
+  right: calc(50% - 2rem);
+  display: grid;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 50%;
+  background: var(--c-green);
+  color: #06200f;
+  font-size: 0.85rem;
+  font-weight: 900;
+  opacity: 0;
+  animation: mg-demo-marca 3.6s ease-in-out infinite;
+}
+
+.mg-demo__item {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  width: 2.2rem;
+  height: 2.2rem;
+  margin-left: -1.1rem;
+  object-fit: contain;
+  animation: mg-demo-item 3.6s ease-in-out infinite;
+}
+
+.mg-demo__mao {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  font-size: 1.6rem;
+  line-height: 1;
+  animation: mg-demo-mao 3.6s ease-in-out infinite;
+}
+
+@keyframes mg-demo-mao {
+  0%, 12%  { left: 50%; bottom: 0; transform: scale(1); }
+  40%, 48% { left: var(--alvo); bottom: 3.4rem; transform: scale(1); }
+  52%      { left: var(--alvo); bottom: 3.4rem; transform: scale(0.82); }
+  58%, 88% { left: var(--alvo); bottom: 3.4rem; transform: scale(1); opacity: 1; }
+  100%     { left: var(--alvo); bottom: 3.4rem; opacity: 0; }
+}
+
+@keyframes mg-demo-item {
+  0%, 54%   { left: 50%; bottom: 8px; transform: scale(1); opacity: 1; }
+  76%       { left: var(--alvo); bottom: 4.2rem; transform: scale(0.5); opacity: 1; }
+  80%, 100% { left: var(--alvo); bottom: 4.2rem; transform: scale(0.2); opacity: 0; }
+}
+
+@keyframes mg-demo-marca {
+  0%, 76%  { opacity: 0; transform: scale(0.4); }
+  82%, 94% { opacity: 1; transform: scale(1); }
+  100%     { opacity: 0; transform: scale(1); }
+}
+
+/* Arrastar: o item sai da esquerda e vai até o alvo, à direita, com o dedo junto. */
+.mg-demo--arrastar { --alvo: 78%; }
+.mg-demo--arrastar .mg-demo__opcao {
+  position: absolute;
+  top: 50%;
+  left: 78%;
+  transform: translate(-50%, -50%);
+}
+.mg-demo--arrastar .mg-demo__item {
+  top: 50%;
+  bottom: auto;
+  left: 22%;
+  margin-top: -1.1rem;
+  animation-name: mg-demo-arrasto;
+}
+.mg-demo--arrastar .mg-demo__mao {
+  top: 55%;
+  bottom: auto;
+  left: 22%;
+  animation-name: mg-demo-arrasto-mao;
+}
+
+@keyframes mg-demo-arrasto {
+  0%, 15%   { left: 22%; transform: scale(1); opacity: 1; }
+  70%       { left: 78%; transform: scale(1); opacity: 1; }
+  80%, 100% { left: 78%; transform: scale(0.2); opacity: 0; }
+}
+
+@keyframes mg-demo-arrasto-mao {
+  0%, 15%  { left: 22%; opacity: 1; }
+  70%, 88% { left: 78%; opacity: 1; }
+  100%     { left: 78%; opacity: 0; }
+}
+
+.mg-demo--teclas {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2);
+  height: auto;
+  padding: var(--space-3);
+}
+
+.mg-demo__comando {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: left;
+}
+
+.mg-demo__tecla {
+  flex: none;
+  min-width: 5.5rem;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-bottom-width: 3px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.08);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-align: center;
+  color: var(--c-text);
+}
+
+.mg-demo__acao {
+  font-size: var(--text-sm);
+  color: var(--c-green-light);
+}
+
+.mg-girar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: rgba(241, 196, 15, 0.12);
+  text-align: left;
+}
+
+.mg-girar[hidden] {
+  display: none;
+}
+
+.mg-girar__aparelho {
+  flex: none;
+  width: 1.5rem;
+  height: 2.5rem;
+  border: 2px solid var(--c-yellow);
+  border-radius: 5px;
+  animation: mg-girar 2.4s ease-in-out infinite;
+}
+
+@keyframes mg-girar {
+  0%, 25%   { transform: rotate(0deg); }
+  55%, 85%  { transform: rotate(-90deg); }
+  100%      { transform: rotate(0deg); }
+}
+
+.mg-girar__texto {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--c-text);
+}
+
+/* ── Resultado ────────────────────────────────────────────────────────── */
+
+.mg-cena__cartao--resultado {
+  width: min(100%, 34rem);
+}
+
+.mg-resultado__selo {
+  margin: 0;
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-size: var(--text-sm);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.mg-resultado__selo--vitoria {
+  background: var(--c-green);
+  color: #06200f;
+}
+
+.mg-resultado__selo--derrota {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--c-text);
+}
+
+.mg-resultado__recorde {
+  margin: 0;
+  font-weight: 800;
+  color: var(--c-yellow);
+}
+
+.mg-resultado__numeros {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+}
+
+.mg-resultado__numero {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+}
+
+.mg-resultado__numero dt {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--c-text-dim);
+}
+
+.mg-resultado__numero dd {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-resultado__aprendizado {
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border-left: 4px solid var(--c-green);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.25);
+  text-align: left;
+}
+
+.mg-resultado__aprendizado h4 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-base);
+  color: var(--c-green);
+}
+
+.mg-resultado__aprendizado p {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--c-text);
+}
+
+.mg-resultado__ods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: 0 !important;
+}
+
+.mg-resultado__ods-item {
+  padding: 2px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--c-green-light);
+}
+
+/* Celular deitado: HUD e cenas ficam mais baixos para sobrar jogo. */
+@media (max-height: 480px) {
+  .mg-hud {
+    padding-block: 4px;
+  }
+  .mg-hud__objetivo-texto {
+    margin-bottom: 2px;
+  }
+  .mg-hud__valor {
+    font-size: var(--text-base);
+  }
+  .mg-demo {
+    height: 5.5rem;
+  }
+  .mg-cena {
+    place-items: start center;
+  }
+}
+
+/* Quem pediu menos movimento vê a demonstração parada, já no desfecho. */
+@media (prefers-reduced-motion: reduce) {
+  .mg-demo__mao { left: var(--alvo); bottom: 3.4rem; }
+  .mg-demo__item { opacity: 0; }
+  .mg-demo__marca { opacity: 1; }
+  .mg-girar__aparelho { transform: rotate(-90deg); }
+}
+
+/* Os botões do resultado ficam sempre à vista; o texto rola por trás deles. */
+.mg-cena__cartao--resultado .mg-cena__botoes {
+  position: sticky;
+  bottom: calc(-1 * var(--space-4));
+  padding-block: var(--space-2);
+  background: var(--c-bg-card);
+}
+
+/* Celular deitado: a abertura fica em duas colunas, com a demonstração de um
+   lado e o texto com o botão do outro, para caber sem rolar. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .mg-cena__cartao--pronto {
+    width: min(100%, 40rem);
+    display: grid;
+    grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+    align-items: center;
+    justify-items: center;
+    column-gap: var(--space-4);
+  }
+  .mg-cena__cartao--pronto .mg-cena__missao {
+    display: none;
+  }
+  .mg-cena__cartao--pronto .mg-cena__titulo {
+    grid-column: 1 / -1;
+    font-size: var(--text-lg);
+  }
+  .mg-cena__cartao--pronto .mg-demo {
+    grid-row: span 3;
+  }
+  .mg-cena__cartao--pronto .mg-girar {
+    grid-column: 2;
+  }
+}

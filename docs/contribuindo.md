@@ -21,7 +21,7 @@ O `npm run preview` serve o build em `http://localhost:4173`. É o único modo l
 ## Antes de codar
 
 1. Leia o contrato dos minigames em `src/js/modules/minigames/README.md`. O README da pasta de cada autor guarda o briefing original do jogo; a lista de sprites dele pode não bater com o que o código usa hoje.
-2. Confira os sprites prontos em `public/assets/generated/cutouts/`.
+2. Confira os sprites prontos em `public/assets/sprites/`. Eles são gerados a partir de `design/sprites-recortados/` pelo `ferramentas/gerar-sprites.py`.
 3. (Opcional) Veja o minigame de exemplo em `src/js/modules/minigames/_demo/`. Ele virou o easter egg Triagem relâmpago e vai para produção escondido: abre digitando ECO fora de um campo de texto ou com três toques rápidos no contador de missões. Serve de referência de estrutura.
 
 ## Branches e commits
@@ -50,6 +50,21 @@ Tipos comuns: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`.
 - **Timers e listeners globais sempre têm dono**: quem cria é quem limpa. Nos minigames isso é feito pela base (`_setTimeout`, `_own`, `_listen`, ver [`src/js/modules/minigames/README.md`](../src/js/modules/minigames/README.md)).
 - **Laços de animação só rodam enquanto há o que animar.** Um `requestAnimationFrame` que se reagenda para sempre custa bateria mesmo com a tela parada.
 - **Sem código de debug em produção**: contador de FPS, `console.log` de teste, medições de tempo por frame.
+
+## Testes
+
+```bash
+npm test            # lógica pura (Vitest): save, junção com a nuvem, dados do jogo
+npm run test:e2e    # o site inteiro no navegador (Playwright), contra o build
+```
+
+Na primeira vez, baixe o navegador dos testes com `npx playwright install chromium`.
+
+Os testes de ponta a ponta nunca falam com o Supabase de verdade. O servidor deles lê `tests/e2e/.env.e2e`, que tem um endereço falso, e não o seu `.env.local`. A rede fica cercada: só passa o próprio site, o Supabase falso responde pelo mock de `tests/e2e/apoio/nuvem.js`, e um pedido a qualquer outro endereço faz o teste falhar. Para simular uma conta, use `sessaoFalsa()` e `mockNuvem()`.
+
+Para iterar mais rápido, deixe `npx vite --config tests/e2e/vite.config.js --mode e2e` rodando e chame os testes com a variável `E2E_DEV=1`.
+
+`npm run medir` não é teste: mede o peso e a fluidez de cada minigame e tira capturas em quatro telas, gravando em `interno/reforma/medicoes/`, que fica fora do repositório.
 
 ## Antes de abrir PR
 

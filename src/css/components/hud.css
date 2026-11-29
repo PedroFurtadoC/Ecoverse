@@ -45,6 +45,18 @@
   }
 }
 
+/* O impacto é um botão: abre o painel dos biomas. */
+button.hud-stat {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.hud-stat:focus-visible {
+  outline: 2px solid var(--c-yellow);
+  outline-offset: 2px;
+}
+
 .hud-stat img {
   width: 18px;
   height: 18px;
@@ -140,6 +152,10 @@
 .hud-btn--pomo {
   background: linear-gradient(135deg, #FF7043, #E64A19);
   box-shadow: 0 2px 16px rgba(255, 112, 67, 0.35), 0 0 24px rgba(255, 112, 67, 0.15);
+}
+
+/* Só pulsa quando falta energia para a próxima missão. */
+.hud-btn--pomo.precisa-de-energia {
   animation: pomoPulse 3s ease-in-out infinite;
 }
 

@@ -1,12 +1,15 @@
 {
   "name": "ecoverse",
-  "version": "1.0.4",
+  "version": "2.0.0",
   "description": "Ecoverse: combate aos resíduos pelo mundo, com Pomodoro e minigames. Projeto acadêmico UNAERP.",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "medir": "playwright test --config tests/perf/playwright.config.js"
   },
   "engines": {
     "node": "22.x"
@@ -21,7 +24,10 @@
   "author": "Pedro Furtado Cunha e equipe Ecoverse",
   "license": "MIT",
   "devDependencies": {
-    "vite": "^6.4.5"
+    "@axe-core/playwright": "^4.14.0",
+    "@playwright/test": "^1.65.1",
+    "vite": "^6.4.5",
+    "vitest": "^5.1.0"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.105.3",
