@@ -15,7 +15,9 @@ export const test = base.extend({
       const url = rota.request().url();
       if (url.startsWith('http://localhost:') || url.startsWith('data:') || url.startsWith('blob:')) return rota.continue();
       if (FONTES_DO_GOOGLE.test(url)) return rota.fulfill({ status: 200, contentType: 'text/css', body: '' });
-      if (url.startsWith(SUPABASE_FALSO)) {
+      // Pela origem, e não pelo começo do texto: assim um endereço que só
+      // comece igual não passa por Supabase de teste.
+      if (new URL(url).origin === SUPABASE_FALSO) {
         return rota.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"sem mock"}' });
       }
       barrados.push(url);
