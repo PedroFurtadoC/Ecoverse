@@ -16,19 +16,13 @@
   /* Fechada, a janela também some do Tab e dos leitores de tela. O
      visibility só muda depois do fade, para não cortar a animação. */
   visibility: hidden;
-  /* E fica fora do layout. São mais de dez janelas, algumas com texto longo,
-     e o navegador calculava todas antes de pintar a primeira tela: em
-     aparelho lento isso segurava a abertura por mais de um segundo. */
-  content-visibility: hidden;
-  transition: opacity 0.4s ease, visibility 0s linear 0.4s, content-visibility 0s linear 0.4s;
-  transition-behavior: allow-discrete;
+  transition: opacity 0.4s ease, visibility 0s linear 0.4s;
 }
 
 .modal-overlay.active {
   opacity: 1;
   pointer-events: auto;
   visibility: visible;
-  content-visibility: visible;
   transition: opacity 0.4s ease, visibility 0s;
 }
 
@@ -47,13 +41,6 @@
 
 .modal-overlay.active .modal {
   transform: scale(1) translateY(0);
-  /* A entrada é animação, e não só transição: conteúdo que estava fora do
-     layout não tem de onde partir para uma transição. */
-  animation: modal-entra 0.4s ease;
-}
-
-@keyframes modal-entra {
-  from { transform: scale(0.92) translateY(16px); }
 }
 
 .modal-header {
