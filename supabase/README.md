@@ -36,7 +36,9 @@ begin
 end $$;
 ```
 
-Os quatro são idempotentes: rodar de novo não quebra nada. O banco não lê o repositório: qualquer mudança futura nesses arquivos só vale depois de colada no SQL Editor.
+5. As quatro migrações da pasta [`migracoes/`](./migracoes/), na ordem dos números (seção 11). São elas que fecham a leitura dos perfis, tiram o id do ranking, põem os limites do progresso e deixam o ranking geral só para quem pediu.
+
+Todos são idempotentes: rodar de novo não quebra nada. O banco não lê o repositório: qualquer mudança futura nesses arquivos só vale depois de colada no SQL Editor.
 
 ## 4. Configurar Auth
 
@@ -140,6 +142,8 @@ Em **Advisors → Security** o resultado esperado é:
 - Zero erros nas nossas tabelas e funções.
 - Aviso sobre `public.get_leaderboard()` ser SECURITY DEFINER. É **intencional**: a função expõe só colunas seguras do ranking público, sem acesso direto à tabela `progress`.
 - Aviso sobre `public.delete_own_account()` ser SECURITY DEFINER e executável por `authenticated`. Também é **intencional**: é o botão "Excluir minha conta". Ela só apaga a conta de quem chama (o filtro é `auth.uid()`), e `anon` não pode executá-la.
+- Avisos iguais sobre `entrar_no_ranking()`, `sair_do_ranking()` e `estou_no_ranking()`, executáveis por `authenticated`. Também **intencionais**: são a adesão ao ranking geral, e cada uma só mexe na linha de quem chama.
+- Nota de que `public.ranking_adesoes` tem RLS ligada e nenhuma policy. É o **desenho**: ninguém lê nem grava a tabela pela API, só as três funções acima.
 - Aviso de *Leaked Password Protection* desligado. Não se aplica: o login é só por link mágico, ninguém cria senha.
 - Se o projeto tiver o RLS automático ligado, aparece também `public.rls_auto_enable()`, a função do Supabase que liga RLS em toda tabela nova. Ninguém da API precisa chamá-la, então feche o acesso (o RLS automático continua funcionando):
 
@@ -220,19 +224,17 @@ Usar um subdomínio em vez do apex é escolha deliberada: isola a reputação de
 
 Depois de qualquer alteração no arquivo [`email-magic-link.html`](./email-magic-link.html), o conteúdo precisa ser colado de novo nos dois templates do painel, conforme a seção 8. O Supabase guarda uma cópia do HTML, não lê o arquivo do repositório.
 
-## 11. Migrações propostas, ainda não aplicadas
+## 11. Migrações
 
-A pasta [`migracoes/`](./migracoes/) guarda mudanças de banco escritas e testadas num Postgres local, mas que ainda **não rodaram em produção**. Cada arquivo explica no cabeçalho o que muda, por quê e como desfazer. Aplicar é decisão de quem responde pelo projeto: cole o arquivo no SQL Editor, na ordem dos números.
+A pasta [`migracoes/`](./migracoes/) guarda as mudanças de banco que vieram depois do `schema.sql` e do `policies.sql`. As quatro abaixo foram aplicadas em produção em 28/11/2026, junto com a versão 2.0.0 do site. Cada arquivo explica no cabeçalho o que muda, por quê e como desfazer. Num banco novo, cole cada uma no SQL Editor, na ordem dos números, depois dos dois arquivos de base.
 
 | Arquivo | O que faz |
 |---|---|
-| `01-perfis-so-do-dono.sql` | O perfil de cada conta passa a ser lido só por ela. Hoje qualquer visitante lista todos os apelidos. |
+| `01-perfis-so-do-dono.sql` | O perfil de cada conta passa a ser lido só por ela. Antes, qualquer visitante listava todos os apelidos. |
 | `02-ranking-sem-id.sql` | O ranking deixa de devolver o id das contas e passa a marcar a linha de quem está logado. |
-| `03-limites-do-progresso.sql` | O banco recusa progresso impossível (moedas acima do teto, missão que não existe, conquista inventada). Traz uma consulta de conferência para rodar antes. |
+| `03-limites-do-progresso.sql` | O banco recusa progresso impossível (moedas acima do teto, missão que não existe, conquista inventada). Traz uma consulta de conferência para rodar antes, num banco que já tenha contas. |
 | `04-ranking-so-de-quem-pediu.sql` | O ranking geral passa a mostrar só quem declara ter 18 anos ou mais e pede para aparecer. Ao aplicar, o ranking fica vazio até alguém aderir. Conta de aluno de turma nunca entra. |
 
-O site funciona com o banco de antes e com o de depois da 01, da 02 e da 03, então elas podem entrar em qualquer momento em relação ao deploy do código.
-
-A 04 é diferente: o site novo não mostra mais a lista antiga, em que toda conta aparecia. Enquanto ela não for aplicada, o ranking geral avisa que "está sendo atualizado e volta em breve". **Aplique a 04 junto com a publicação do site novo.**
+O site funciona com o banco de antes e com o de depois da 01, da 02 e da 03. Sem a 04, ele não mostra a lista antiga, em que toda conta aparecia: avisa que o ranking geral "está sendo atualizado e volta em breve". Se esse aviso aparecer num ambiente novo, é sinal de que a 04 não foi aplicada nele.
 
 A subpasta [`migracoes/ecosquad/`](./migracoes/ecosquad/) é de outra natureza: traz o banco de uma proposta (turmas, cartão do aluno e metas coletivas) que ainda depende de decisão sobre contas de professor e dados de menores. O desenho está em [`docs/ecosquad-proposta.md`](../docs/ecosquad-proposta.md). Não aplique junto com as quatro acima.

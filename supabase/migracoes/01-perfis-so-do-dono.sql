@@ -1,5 +1,6 @@
--- Proposta 1: o perfil de cada pessoa só é lido por ela mesma.
--- NÃO APLICADA. Rodar no SQL Editor só depois de aprovada.
+-- Migração 1: o perfil de cada pessoa só é lido por ela mesma.
+-- Aplicada em produção em 28/11/2026. Num banco novo, rodar depois do
+-- schema.sql e do policies.sql, na ordem dos números.
 --
 -- Hoje a policy profiles_select_all deixa qualquer visitante, sem login,
 -- listar todos os perfis: apelido, avatar, escola e data de cadastro de

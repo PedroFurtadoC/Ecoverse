@@ -1,5 +1,6 @@
--- Proposta 3: o banco recusa progresso impossível.
--- NÃO APLICADA. Rodar no SQL Editor só depois de aprovada.
+-- Migração 3: o banco recusa progresso impossível.
+-- Aplicada em produção em 28/11/2026. Num banco novo, rodar depois do
+-- schema.sql e do policies.sql, na ordem dos números.
 --
 -- O progresso é calculado no navegador e gravado pela própria conta. As
 -- regras de acesso impedem mexer na conta dos outros, mas não conferem os
