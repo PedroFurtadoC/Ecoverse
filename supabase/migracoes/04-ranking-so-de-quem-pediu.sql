@@ -1,5 +1,6 @@
--- Proposta 4: o ranking geral mostra só quem pediu para aparecer.
--- NÃO APLICADA. Rodar no SQL Editor só depois de aprovada.
+-- Migração 4: o ranking geral mostra só quem pediu para aparecer.
+-- Aplicada em produção em 28/11/2026. Num banco novo, rodar depois do
+-- schema.sql e do policies.sql, na ordem dos números.
 --
 -- Hoje toda conta aparece no ranking, com o apelido que a pessoa escreveu.
 -- Num jogo usado em escola isso expõe criança sem ninguém ter escolhido.

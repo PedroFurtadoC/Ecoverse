@@ -1,5 +1,6 @@
--- Proposta 2: o ranking deixa de devolver o id das contas.
--- NÃO APLICADA. Rodar no SQL Editor só depois de aprovada.
+-- Migração 2: o ranking deixa de devolver o id das contas.
+-- Aplicada em produção em 28/11/2026. Num banco novo, rodar depois do
+-- schema.sql e do policies.sql, na ordem dos números.
 --
 -- Hoje get_leaderboard devolve o user_id (uuid) de cada jogador para
 -- qualquer visitante. O site só usa esse id para destacar a linha de quem
