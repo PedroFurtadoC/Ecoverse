@@ -40,7 +40,8 @@ jobs:
   testes:
     name: Testes
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A suíte leva uns 28 minutos nos dois núcleos do servidor.
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v7
