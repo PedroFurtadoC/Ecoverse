@@ -74,6 +74,9 @@ test.describe('Pomodoro', () => {
   test('pausar segura o tempo e continuar retoma de onde parou', async ({ page }) => {
     await abrirSite(page);
     await abrirPomodoro(page);
+    // Com o relógio solto, o tempo de verdade soma aos saltos do teste: numa
+    // máquina lenta passa de um segundo e o mostrador já virou.
+    await congelarRelogio(page);
     await clicar(page, '#pomo-btn-start');
     await page.clock.fastForward('05:00');
     await clicar(page, '#pomo-btn-pause');

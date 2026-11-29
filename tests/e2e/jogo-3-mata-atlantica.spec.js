@@ -120,7 +120,12 @@ test.describe('missão 3, Mata Atlântica', () => {
       for (let i = 0; i < 150 && antes === null; i++) {
         const agora = await lerRio(page);
         const pontos = Number(await pontosNoHud(page).textContent());
-        const bicho = agora.animais.find((a) => agora.residuos.every((r) => longe(agora, a, r, 2.2)));
+        // Sozinho de verdade: longe dos resíduos e dos outros animais, que a rede
+        // pega junto e cobra em dobro. E longe das bordas, como o resíduo: o
+        // clique na beira cai fora do rio.
+        const bicho = agora.animais.find((a, i) => a[0] > 15 && a[0] < 85 && a[1] > 15 && a[1] < 85
+          && agora.residuos.every((r) => longe(agora, a, r, 2.2))
+          && agora.animais.every((outro, j) => j === i || longe(agora, a, outro, 2.2)));
         if (bicho && pontos >= 5) {
           antes = pontos;
           const p = naPagina(agora, bicho);
