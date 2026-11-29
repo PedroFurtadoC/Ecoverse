@@ -63,6 +63,17 @@ export async function esperarAbertura(page) {
   await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30_000 });
 }
 
+// A janela entra crescendo, em 0,4 s. Numa máquina lenta a animação demora a
+// começar, e quem mede botão antes do fim pega a janela ainda encolhida.
+export async function janelaAssentada(page) {
+  await expect.poll(() => page.evaluate(() =>
+    [...document.querySelectorAll('.modal-overlay.active')]
+      .flatMap((janela) => janela.getAnimations({ subtree: true }))
+      .filter((a) => a.playState !== 'finished' && Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity))
+      .length
+  ), { timeout: 15_000 }).toBe(0);
+}
+
 export async function recarregar(page) {
   await page.reload();
   await esperarAbertura(page);
